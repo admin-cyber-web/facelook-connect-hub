@@ -2397,7 +2397,6 @@ const ReelCommentsTicker = ({ items, onOpen }: {
   </button>
 );
 
-const SWIPE_THRESHOLD = 56;
 
 // Recursive CommentThread component for unlimited nested replies
 const CommentThread = ({
@@ -2511,7 +2510,26 @@ const CommentThread = ({
   }, [comments]);
 
   // Recursive function to render a comment and its replies
-  const SWIPE_OPEN_OFFSET = SWIPE_THRESHOLD + 8; // 64px
+  const closeCommentMenu = (commentId: string) => {
+    setCommentMenuId(null);
+    setSwipeOffsets((prev) => ({ ...prev, [commentId]: 0 }));
+  };
+
+  // Reply: set the reply target, then focus the visible comment input.
+  const focusCommentInput = () => {
+    const inputs = Array.from(
+      document.querySelectorAll<HTMLElement>("[data-fame-comment-input]"),
+    );
+    const target = inputs.find((el) => el.offsetParent !== null) || inputs[0];
+    if (!target) return;
+    target.scrollIntoView({ block: "nearest" });
+    target.focus();
+  };
+
+  const handleReplyTap = (comment: any) => {
+    onReply(comment);
+    focusCommentInput();
+  };
 
   const renderComment = (comment: any, depth: number = 0) => {
     const replies = repliesMap[comment.id] || [];
@@ -2521,30 +2539,120 @@ const CommentThread = ({
     const reactionBarOpen = commentReactionBarId === comment.id;
     const totalReactions = Object.values(reactions).flat().length;
     const swipeOffset = swipeOffsets[comment.id] || 0;
-    const isSwipeOpen = swipeOffset < -SWIPE_THRESHOLD;
     const isAuthor = comment.user_id === currentUserId;
     const isPostOwner = postAuthorId === currentUserId;
     const isHidden = comment.is_hidden === true;
+    const isMenuOpen = commentMenuId === comment.id;
 
     return (
       <div key={comment.id} className={`flex flex-col ${depth > 0 ? "ml-4 border-l border-white/10 pl-3" : ""}`}>
-        {/* Comment row wrapper with swipe build */}
-        <div className="relative">
-{/* Comment row - swipeable */}
+        {/* Comment row wrapper: horizontal swipe + arrow action strip */}
+        <div
+          className="relative overflow-hidden rounded-2xl"
+          onTouchStart={!isEditing ? (e) => handleCommentTouchStart(comment.id, e) : undefined}
+          onTouchMove={!isEditing ? (e) => handleCommentTouchMove(comment.id, e) : undefined}
+          onTouchEnd={!isEditing ? (e) => handleCommentTouchEnd(comment.id, e) : undefined}
+          onTouchCancel={!isEditing ? (e) => handleCommentTouchEnd(comment.id, e) : undefined}
+          onContextMenu={!isEditing ? (e) => e.preventDefault() : undefined}
+        >
+          {/* Fast swipe / arrow action bar */}
+          {isMenuOpen && (
+            <div
+              className="mb-1.5 flex items-center gap-1.5 overflow-x-auto rounded-xl bg-black/80 px-2 py-1.5 border border-white/10"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <span className="shrink-0 text-[10px] font-bold text-pink-300 px-1.5 py-0.5 rounded bg-pink-500/10">
+                Swipe Menu
+              </span>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleReplyTap(comment);
+                  closeCommentMenu(comment.id);
+                }}
+                className="shrink-0 flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-white text-[11px] font-semibold"
+              >
+                <Reply size={12} className="text-pink-400" />
+                Reply
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (isHidden) {
+                    onUnhideComment(comment.id);
+                  } else {
+                    onHideComment(comment.id);
+                  }
+                  closeCommentMenu(comment.id);
+                }}
+                className="shrink-0 flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 text-[11px] font-semibold"
+              >
+                {isHidden ? <Eye size={12} /> : <EyeOff size={12} />}
+                {isHidden ? "Unhide" : `Hide${isPostOwner ? " (Owner)" : ""}`}
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleDeleteForMeComment(comment);
+                  closeCommentMenu(comment.id);
+                }}
+                className="shrink-0 flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-white/85 text-[11px] font-semibold"
+              >
+                <Trash2 size={12} className="text-rose-300" />
+                Delete for me
+              </button>
+              {isAuthor && (
+                <>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onStartCommentEdit(comment);
+                      closeCommentMenu(comment.id);
+                    }}
+                    className="shrink-0 flex items-center gap-1 px-2.5 py-1 rounded-lg bg-pink-500/15 hover:bg-pink-500/25 text-pink-300 text-[11px] font-semibold"
+                  >
+                    <Edit2 size={12} />
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onDeleteComment(comment.id);
+                      closeCommentMenu(comment.id);
+                    }}
+                    className="shrink-0 flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 text-[11px] font-semibold"
+                  >
+                    <Trash2 size={12} />
+                    Delete for everyone
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  closeCommentMenu(comment.id);
+                }}
+                className="shrink-0 p-1 rounded-lg text-white/50 hover:text-white"
+                aria-label="Close comment actions"
+              >
+                <X size={13} />
+              </button>
+            </div>
+          )}
+
           <div
             data-comment-row-id={comment.id}
-            className={`flex items-start gap-3 ${isEditing ? "bg-white/5" : ""} swipe-row cursor-grab active:cursor-grabbing user-select-none touch-none`}
+            className="flex items-start gap-2.5"
             style={{
-              backgroundColor: depth > 2 ? "rgba(255,255,255,0.02)" : "transparent",
-              transform: !isEditing && swipeOffset !== 0 ? `translateX(${swipeOffset}px)` : undefined,
-              transition: !isEditing && isSwipeOpen ? "transform 0.2s cubic-bezier(0.4, 0, 0.2, 1)" :
-                !isEditing ? "transform 0.25s cubic-bezier(0.4, 0, 0.2, 1)" : undefined,
+              transform: swipeOffset !== 0 ? `translateX(${swipeOffset}px)` : undefined,
+              transition: "transform 130ms ease-out",
             }}
-            onTouchStart={!isEditing ? (e) => handleCommentTouchStart(comment.id, e) : undefined}
-            onTouchMove={!isEditing ? (e) => handleCommentTouchMove(comment.id, e) : undefined}
-            onTouchEnd={!isEditing ? (e) => handleCommentTouchEnd(comment.id, e) : undefined}
-            onTouchCancel={!isEditing ? (e) => handleCommentTouchEnd(comment.id, e) : undefined}
-            onContextMenu={!isEditing ? (e) => e.preventDefault() : undefined}
           >
             <div
               className="w-7 h-7 shrink-0 rounded-full overflow-hidden bg-gradient-to-br from-pink-500 to-purple-600 flex items-center justify-center text-white font-semibold text-xs"
@@ -2561,7 +2669,7 @@ const CommentThread = ({
                 comment.author?.[0]?.toUpperCase() || "?"
               )}
             </div>
-            <div className="flex-1 min-w-0">
+            <div className="flex-1 min-w-0 rounded-2xl border border-white/5 bg-white/[0.03] px-3 py-2.5">
               <div className="flex items-center gap-2">
                 <span
                   className="font-semibold text-white text-sm"
@@ -2578,24 +2686,29 @@ const CommentThread = ({
                     Hidden by {comment.hidden_by_name || "moderator"}
                   </span>
                 )}
-                {/* Swipe hint indicator */}
-                {isAuthor || isPostOwner ? (
-                  <span
-                    className="ml-auto flex items-center gap-1 text-[10px] text-white/20 opacity-0 hover:opacity-100 transition-opacity"
-                    title="Swipe left to reveal actions"
-                  >
-                    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" className="opacity-60">
-                      <path
-                        d="M8 2L4 6L8 10"
-                        stroke="currentColor"
-                        strokeWidth="1.5"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
-                    <span className="font-semibold">Swipe</span>
-                  </span>
-) : null}
+                {/* Tap the arrow (or swipe the row) to open the action strip */}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    const nextOpen = !isMenuOpen;
+                    setCommentMenuId(nextOpen ? comment.id : null);
+                    setSwipeOffsets((prev) => ({ ...prev, [comment.id]: nextOpen ? -24 : 0 }));
+                  }}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onTouchStart={(e) => e.stopPropagation()}
+                  aria-label="Open comment swipe menu"
+                  aria-expanded={isMenuOpen}
+                  className="ml-auto shrink-0 -mr-1.5 flex items-center gap-0.5 rounded-l-full bg-white/[0.06] hover:bg-white/[0.12] px-1.5 py-0.5 text-white/55 hover:text-white transition-colors"
+                >
+                  {isMenuOpen && (
+                    <span className="text-[9px] font-bold tracking-tight text-pink-300">
+                      Swipe
+                    </span>
+                  )}
+                  <ChevronRight size={13} />
+                </button>
               </div>
               {isEditing ? (
                 <div
@@ -2682,95 +2795,6 @@ const CommentThread = ({
                       <Reply size={14} />
                       <span>Reply</span>
                     </button>
-                    {/* ChevronRight menu button */}
-                    {isAuthor || isPostOwner ? (
-                      <div className="ml-auto relative">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setCommentMenuId(comment.id);
-                          }}
-                          aria-label="Comment actions"
-                          aria-expanded={commentMenuId === comment.id}
-                          className="p-1.5 rounded-lg text-white/50 hover:text-white hover:bg-white/10 transition"
-                        >
-                          <ChevronRight size={16} className="rotate-90" />
-                        </button>
-                        {commentMenuId === comment.id && (
-                          <div
-                            className="absolute right-0 top-full mt-1 z-20 rounded-xl bg-black/95 backdrop-blur border border-white/10 shadow-xl min-w-[140px] py-1 animate-fade-in"
-                            role="menu"
-                          >
-                            {isAuthor && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setSwipeOffsets(prev => ({ ...prev, [comment.id]: 0 }));
-                                  onStartCommentEdit(comment);
-                                  setCommentMenuId(null);
-                                }}
-                                className="w-full px-3 py-2 text-left text-sm text-white hover:bg-white/10 flex items-center gap-2"
-                                role="menuitem"
-                              >
-                                <Edit2 size={14} className="text-white/60" />
-                                <span>Edit</span>
-                              </button>
-                            )}
-                            {isAuthor && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleDeleteForMeComment(comment);
-                                  setCommentMenuId(null);
-                                }}
-                                className="w-full px-3 py-2 text-left text-sm text-red-400 hover:bg-white/10 flex items-center gap-2"
-                                role="menuitem"
-                              >
-                                <Trash2 size={14} />
-                                <span>Delete for me</span>
-                              </button>
-                            )}
-                            {isPostOwner && !isAuthor && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  if (isHidden) {
-                                    onUnhideComment(comment.id);
-                                  } else {
-                                    onHideComment(comment.id);
-                                  }
-                                  setCommentMenuId(null);
-                                }}
-                                className="w-full px-3 py-2 text-left text-sm text-amber-400 hover:bg-white/10 flex items-center gap-2"
-                                role="menuitem"
-                              >
-                                {isHidden ? <Eye size={14} /> : <EyeOff size={14} />}
-                                <span>{isHidden ? "Unhide" : "Hide"}</span>
-                              </button>
-                            )}
-                            {isPostOwner && isAuthor && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  onDeleteComment(comment.id);
-                                  setCommentMenuId(null);
-                                }}
-                                className="w-full px-3 py-2 text-left text-sm text-red-400 hover:bg-white/10 flex items-center gap-2"
-                                role="menuitem"
-                              >
-                                <Trash2 size={14} />
-                                <span>Delete for everyone</span>
-                              </button>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    ) : null}
                   </div>
                   {/* Reaction bar */}
 {totalReactions > 0 && (
@@ -2870,7 +2894,7 @@ type PostDetailViewProps = {
   onReply: (comment: any) => void;
   onCancelReply: () => void;
   onProfileClick: (userId: string) => void;
-  onStartCommentEdit: (comment: FeedCommentActionTarget) => void;
+  onStartCommentEdit: (comment: any) => void;
   onDeleteComment: (commentId: string) => void;
   onDeleteForMe: (commentId: string) => void;
   onEditCommentTextChange: (text: string) => void;
@@ -3075,6 +3099,7 @@ userCommentReactions={userCommentReactions}
         <div className="flex items-end gap-2">
           <div className="flex-1 relative min-w-0">
             <textarea
+              data-fame-comment-input
               value={value}
               onChange={(event) => onChange(event.target.value)}
               onKeyDown={(e) => {
@@ -4213,32 +4238,6 @@ const HiddenPostsDrawer = ({
   );
 };
 
-type FeedCommentMenuItem = {
-  icon: string;
-  label: string;
-  action: () => void;
-  danger?: boolean;
-};
-
-type FeedCommentActionTarget = {
-  id: string;
-  user_id?: string | null;
-  userId?: string | null;
-  author_id?: string | null;
-  authorId?: string | null;
-  content?: string | null;
-  author?: string | null;
-  author_name?: string | null;
-  is_hidden?: boolean;
-};
-
-const feedCommentAuthorId = (comment: FeedCommentActionTarget) =>
-  comment.user_id ??
-  comment.userId ??
-  comment.author_id ??
-  comment.authorId ??
-  null;
-
 type FeedBlock = { type: string; post?: any; key: string; seed?: number };
 
 type PersistedFeed = {
@@ -4399,12 +4398,6 @@ const FameFeed = ({
     return () => { stop(); document.removeEventListener("visibilitychange", onViz); };
   }, []);
 
-  const [feedCommentAction, setFeedCommentAction] = useState<{
-    comment: any;
-    postId: string;
-    x: number;
-    y: number;
-  } | null>(null);
 const [editingFeedComment, setEditingFeedComment] = useState<{
     id: string;
     text: string;
@@ -4418,33 +4411,6 @@ const [editingFeedComment, setEditingFeedComment] = useState<{
   const [commentText, setCommentText] = useState("");
   const [currentUserId, setCurrentUserId] = useState<string | null>(currentUserIdProp ?? null);
   const [currentUserEmail, setCurrentUserEmail] = useState<string | null>(currentUserEmailProp ?? null);
-  const openFeedCommentActions = (
-    comment: FeedCommentActionTarget,
-    postId: string,
-    anchor: HTMLButtonElement,
-  ) => {
-    if (
-      !currentUserId ||
-      postIdKey(feedCommentAuthorId(comment)) !== postIdKey(currentUserId)
-    ) {
-      return;
-    }
-    const rect = anchor.getBoundingClientRect();
-    setFeedCommentAction((current) => {
-      if (
-        current?.postId === postId &&
-        postIdKey(current.comment.id) === postIdKey(comment.id)
-      ) {
-        return null;
-      }
-      return {
-        comment,
-        postId,
-        x: rect.left + rect.width / 2,
-        y: rect.top + rect.height / 2,
-      };
-    });
-  };
   const [profileAdminUserId, setProfileAdminUserId] = useState<string | null>(null);
   const onlineUserIds = useOnlineUsers();
   const isAdmin =
@@ -4640,7 +4606,12 @@ const [editingFeedComment, setEditingFeedComment] = useState<{
   );
   useDismissableReactionPicker(
     commentMenuId !== null,
-    () => setCommentMenuId(null),
+    () => {
+      setCommentMenuId(null);
+      setSwipeOffsets((prev) =>
+        Object.fromEntries(Object.keys(prev).map((key) => [key, 0])),
+      );
+    },
     "fame-comment-menu",
   );
 
@@ -4862,7 +4833,6 @@ const [editingFeedComment, setEditingFeedComment] = useState<{
       setReplyingTo(null);
       setReplyText("");
       setCommentText("");
-      setFeedCommentAction(null);
       loadedCommentsRef.current.delete(post.id);
       void loadComments(post.id, true);
     },
@@ -4874,7 +4844,6 @@ const [editingFeedComment, setEditingFeedComment] = useState<{
     setReplyingTo(null);
     setReplyText("");
     setCommentText("");
-    setFeedCommentAction(null);
     setCommentReactionBarId(null);
   }, []);
 
@@ -5607,7 +5576,6 @@ const [editingFeedComment, setEditingFeedComment] = useState<{
         ),
       );
     }
-    setFeedCommentAction(null);
     try {
       const { data, error } = await supabase
         .from("comments")
@@ -5659,7 +5627,6 @@ const [editingFeedComment, setEditingFeedComment] = useState<{
           : c,
       ),
     }));
-    setFeedCommentAction(null);
     toast.success("Comment hidden.");
   };
 
@@ -5682,7 +5649,6 @@ const [editingFeedComment, setEditingFeedComment] = useState<{
         c.id === commentId ? { ...c, is_hidden: false, hidden_by_name: null } : c,
       ),
     }));
-    setFeedCommentAction(null);
     toast.success("Comment unhidden.");
   };
 
@@ -5715,7 +5681,6 @@ const [editingFeedComment, setEditingFeedComment] = useState<{
     } catch (e) {
       console.warn("[FameFeed] comment report exception:", e);
     }
-    setFeedCommentAction(null);
     toast.success("Your report has been sent to the post owner.");
   };
 
@@ -8598,6 +8563,7 @@ const [editingFeedComment, setEditingFeedComment] = useState<{
                         style={{ background: "rgba(10,2,16,0.95)" }}
                       >
                         <input
+                          data-fame-comment-input
                           autoFocus
                           type="text"
                           placeholder={
@@ -9453,121 +9419,6 @@ const [editingFeedComment, setEditingFeedComment] = useState<{
         document.body,
       )}
 
-      {/* â”€â”€ Feed Comment Actions Menu â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
-      <AnimatePresence>
-        {feedCommentAction &&
-          (() => {
-            const ac = feedCommentAction.comment;
-            const postId = feedCommentAction.postId;
-            const { x, y } = feedCommentAction;
-            const isCommenter = Boolean(
-              currentUserId &&
-              postIdKey(feedCommentAuthorId(ac)) === postIdKey(currentUserId),
-            );
-            if (!isCommenter) return null;
-
-            const items: FeedCommentMenuItem[] = [
-              {
-                icon: "✏️",
-                label: "Edit Comment",
-                action: () => {
-                  setEditingFeedComment({
-                    id: ac.id,
-                    text: ac.content ?? "",
-                    postId,
-                  });
-                  setFeedCommentAction(null);
-                },
-              },
-              {
-                icon: "🗑️",
-                label: "Delete Comment",
-                action: () => handleFeedCommentDelete(ac.id, postId),
-                danger: true,
-              },
-            ];
-            if (!ac.is_hidden) {
-              items.push({
-                icon: "😊",
-                label: "Hide from Others",
-                action: () => handleFeedCommentHide(ac.id, postId),
-              });
-            }
-
-            const menuW = 210;
-            const rowH = 46;
-            const headerH = 52;
-            const menuH = headerH + items.length * rowH;
-            const vw = window.innerWidth;
-            const vh = window.innerHeight;
-            const left = Math.min(Math.max(x - menuW / 2, 8), vw - menuW - 8);
-            const showAbove = y + menuH + 16 > vh;
-            const top = showAbove ? Math.max(y - menuH - 12, 8) : y + 12;
-
-            return (
-              <>
-                <div
-                  className="fixed inset-0 z-[100600]"
-                  onPointerDown={() => setFeedCommentAction(null)}
-                />
-                <motion.div
-                  key="feed-ca-float"
-                  role="menu"
-                  aria-label="Comment actions"
-                  initial={{ opacity: 0, scale: 0.82 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.82 }}
-                  transition={{ type: "spring", damping: 22, stiffness: 400 }}
-                  className="fixed z-[100601] rounded-2xl shadow-2xl overflow-hidden border border-white/10"
-                  style={{
-                    top,
-                    left,
-                    width: menuW,
-                    transformOrigin: showAbove ? "bottom center" : "top center",
-                    background: "rgba(20,5,30,0.97)",
-                  }}
-                  onPointerDown={(e) => e.stopPropagation()}
-                >
-                  <div
-                    className="px-3.5 py-2.5 border-b border-white/10"
-                    style={{ background: "rgba(255,255,255,0.05)" }}
-                  >
-                    <p
-                      style={{
-                        color: "#f9a8d4",
-                        fontSize: 11,
-                        fontWeight: 900,
-                      }}
-                      className="truncate"
-                    >
-                      {ac.author || ac.author_name}
-                    </p>
-                    <p className="text-[11px] text-white/40 truncate leading-snug mt-0.5">
-                      {(ac.content || "").slice(0, 55)}
-                    </p>
-                  </div>
-                  {items.map((item, i) => (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      key={i}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        item.action();
-                      }}
-                      className={`w-full flex cursor-pointer items-center gap-2.5 px-3.5 py-[11px] text-left text-[14px] font-semibold hover:bg-white/10 transition-colors ${item.danger ? "text-red-400" : "text-white/80"} ${i > 0 ? "border-t border-white/8" : ""}`}
-                    >
-                      <span className="text-[17px] leading-none">
-                        {item.icon}
-                      </span>
-                      {item.label}
-                    </button>
-                  ))}
-                </motion.div>
-              </>
-            );
-          })()}
-      </AnimatePresence>
 
       {/* â”€â”€ Share Popup (context-aware, anchored to button) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       {sharePopupData &&
