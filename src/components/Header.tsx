@@ -548,7 +548,7 @@ const FlicksLogo = () => {
     <div
       aria-label="Flicks"
       role="img"
-      className="relative flex items-center select-none leading-none"
+      className="relative flex min-w-0 items-center overflow-hidden select-none leading-none"
     >
       <div className="relative flex items-baseline gap-0">
         {WORD.map((_, i) => (
@@ -2639,14 +2639,14 @@ const payload = parseNotificationPayload(n.content);
           WebkitBackdropFilter: "blur(24px)",
         }}
       >
-        <div className="flex min-w-0 flex-shrink-0 items-center gap-1 sm:gap-2">
+        <div className="flex min-w-0 flex-1 items-center gap-1 sm:gap-2">
           <div
             className="perf-flag flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 to-blue-700 shadow-lg shadow-blue-500/30"
           >
             <span className="text-white font-black text-[12px] italic">F</span>
           </div>
           <FlicksLogo />
-          <div className="max-[379px]:hidden inline-flex flex-shrink-0 items-center gap-1 rounded-full border border-white/10 bg-white/5 px-1.5 py-1 text-[8px] font-semibold tracking-wide text-white/55">
+          <div className="inline-flex flex-shrink-0 items-center gap-1 rounded-full max-[479px]:hidden border border-white/10 bg-white/5 px-1.5 py-1 text-[8px] font-semibold tracking-wide text-white/55">
             <span>Made in India</span>
             <TirangaFlag />
           </div>
@@ -2659,9 +2659,9 @@ const payload = parseNotificationPayload(n.content);
             aria-label="Home"
             title="Home"
             data-testid="button-home"
-            className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/5 transition-all duration-150 hover:bg-white/10 hover:shadow-[0_0_12px_rgba(163,230,53,0.22)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-400 sm:h-8 sm:w-8"
+            className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/5 transition-all duration-150 hover:bg-white/10 hover:shadow-[0_0_12px_rgba(163,230,53,0.22)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-400 min-[360px]:h-10 min-[360px]:w-10 sm:h-10 sm:w-10"
           >
-            <Home size={15} className="text-lime-300" />
+            <Home size={22} strokeWidth={2} className="text-lime-300" />
           </motion.button>
           <motion.button
             type="button"
@@ -2670,9 +2670,9 @@ const payload = parseNotificationPayload(n.content);
             aria-label="Search"
             title="Search"
             data-testid="button-search"
-            className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/5 transition-all duration-150 hover:bg-white/10 hover:shadow-[0_0_12px_rgba(96,165,250,0.25)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 sm:h-8 sm:w-8"
+            className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/5 transition-all duration-150 hover:bg-white/10 hover:shadow-[0_0_12px_rgba(96,165,250,0.25)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 min-[360px]:h-10 min-[360px]:w-10 sm:h-10 sm:w-10"
           >
-            <Search size={15} className="text-blue-300" />
+            <Search size={22} strokeWidth={2} className="text-blue-300" />
           </motion.button>
           <motion.button
             type="button"
@@ -2689,7 +2689,7 @@ const payload = parseNotificationPayload(n.content);
             aria-label={totalBadge > 0 ? `Notifications, ${totalBadge} unread` : "Notifications"}
             title="Notifications"
             data-testid="button-notifications"
-            className="relative flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/5 transition-all duration-150 hover:bg-white/10 hover:shadow-[0_0_12px_rgba(96,165,250,0.22)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 sm:h-8 sm:w-8"
+            className="relative flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/5 transition-all duration-150 hover:bg-white/10 hover:shadow-[0_0_12px_rgba(96,165,250,0.22)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 min-[360px]:h-10 min-[360px]:w-10 sm:h-10 sm:w-10"
             style={{
               background: hasNewNotif ? "rgba(239,68,68,0.12)" : undefined,
               borderColor: hasNewNotif ? "rgba(239,68,68,0.5)" : undefined,
@@ -2708,7 +2708,8 @@ const payload = parseNotificationPayload(n.content);
             {/* Bell icon — rings on new notif */}
             <div className={hasNewNotif ? "perf-bell" : undefined}>
               <Bell
-                size={16}
+                size={22}
+                strokeWidth={2}
                 className={hasNewNotif ? "text-red-400 drop-shadow-md" : "text-blue-300 drop-shadow-md"}
               />
             </div>
@@ -2717,7 +2718,7 @@ const payload = parseNotificationPayload(n.content);
                 key={totalBadge}
                 initial={{ scale: 0.5 }}
                 animate={{ scale: 1 }}
-                className="absolute -top-1 -right-1 flex h-[17px] min-w-[17px] items-center justify-center rounded-full border-2 border-[#0a0e1c] bg-red-500 px-0.5 text-[9px] font-black text-white"
+                className="pointer-events-none absolute -top-1 -right-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-[#0a0e1c] bg-red-500 px-0.5 text-[10px] font-semibold leading-none text-white"
               >
                 {totalBadge > 99 ? "99+" : totalBadge}
               </motion.span>
@@ -2735,11 +2736,11 @@ const payload = parseNotificationPayload(n.content);
             aria-label={chatBadge && chatBadge > 0 ? `Chat, ${chatBadge} unread` : "Chat"}
             title="Chat"
             data-testid="button-chat"
-            className="relative flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/5 transition-all duration-150 hover:bg-white/10 hover:shadow-[0_0_12px_rgba(96,165,250,0.22)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 sm:h-8 sm:w-8"
+            className="relative flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/5 transition-all duration-150 hover:bg-white/10 hover:shadow-[0_0_12px_rgba(96,165,250,0.22)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 min-[360px]:h-10 min-[360px]:w-10 sm:h-10 sm:w-10"
           >
-            <MessageCircle size={15} className="text-blue-300" />
+            <MessageCircle size={22} strokeWidth={2} className="text-blue-300" />
             {chatBadge && chatBadge > 0 && (
-              <span className="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full border border-[#0a0e1c] bg-red-500 px-0.5 text-[9px] font-black text-white">
+              <span className="pointer-events-none absolute -top-1 -right-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-[#0a0e1c] bg-red-500 px-0.5 text-[10px] font-semibold leading-none text-white">
                 {chatBadge > 99 ? "99+" : chatBadge}
               </span>
             )}
@@ -2752,9 +2753,9 @@ const payload = parseNotificationPayload(n.content);
             aria-label="Settings"
             title="Settings"
             data-testid="button-settings"
-            className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/5 transition-all duration-150 hover:bg-white/10 hover:shadow-[0_0_12px_rgba(163,230,53,0.22)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-400 sm:h-8 sm:w-8"
+            className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/5 transition-all duration-150 hover:bg-white/10 hover:shadow-[0_0_12px_rgba(163,230,53,0.22)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-400 min-[360px]:h-10 min-[360px]:w-10 sm:h-10 sm:w-10"
           >
-            <Settings size={15} className="text-lime-300" />
+            <Settings size={22} strokeWidth={2} className="text-lime-300" />
           </motion.button>
 
           {/* Avatar → opens Power Dashboard */}
@@ -2771,7 +2772,7 @@ const payload = parseNotificationPayload(n.content);
             aria-label="Open profile dashboard"
             title="Profile"
             data-testid="button-profile"
-            className="relative flex h-8 w-8 flex-shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-full border-2 border-yellow-300/80 bg-white/5 p-0 shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300"
+            className="relative flex h-8 w-8 flex-shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-full min-[360px]:h-9 min-[360px]:w-9 sm:h-10 sm:w-10 border-2 border-yellow-300/80 bg-white/5 p-0 shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300"
             style={{
               boxShadow:
                 "0 0 0 1px rgba(96,165,250,0.75), 0 0 12px rgba(96,165,250,0.22), 0 0 10px rgba(250,204,21,0.3)",
