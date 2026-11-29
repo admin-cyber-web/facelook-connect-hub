@@ -16,6 +16,11 @@
     <changefreq>yearly</changefreq>
   </url>
   <url>
+    <loc>https://www.flicksindia.online/delete-account</loc>
+    <priority>0.3</priority>
+    <changefreq>yearly</changefreq>
+  </url>
+  <url>
     <loc>https://www.flicksindia.online/post/1431f6bf-a278-46d6-8e4c-4189f43f09f8</loc>
     <priority>0.8</priority>
     <changefreq>weekly</changefreq>

@@ -26,6 +26,7 @@ const SavedItemsPage = lazyWithRetry(() => import("./pages/SavedItemsPage"));
 const Privacy       = lazyWithRetry(() => import("./pages/Privacy"));
 const Terms         = lazyWithRetry(() => import("./pages/Terms"));
 const DataInfo      = lazyWithRetry(() => import("./pages/DataInfo"));
+const DeleteAccount = lazyWithRetry(() => import("./pages/DeleteAccount"));
 const NotFound      = lazyWithRetry(() => import("./pages/NotFound"));
 const LoginScreen   = lazyWithRetry(() => import("./components/LoginScreen"));
 const PostDetail    = lazyWithRetry(() => import("./pages/PostDetail"));
@@ -545,6 +546,7 @@ const App = () => {
                       <Routes>
                         <Route path="/design-preview" element={<DesignPreview />} />
                         <Route path="/privacy"     element={<Privacy />} />
+                        <Route path="/delete-account" element={<DeleteAccount />} />
                         <Route path="/terms"       element={<Terms />} />
                         <Route path="/data-info"   element={<DataInfo />} />
                         <Route path="/survey/:id"  element={<SurveyDetail session={null} />} />
@@ -570,6 +572,7 @@ const App = () => {
                           element={<SavedItemsPage currentUserId={session.user.id} />}
                         />
                         <Route path="/privacy"     element={<Privacy />} />
+                        <Route path="/delete-account" element={<DeleteAccount />} />
                         <Route path="/terms"       element={<Terms />} />
                         <Route path="/data-info"   element={<DataInfo />} />
                         <Route path="/post/:id"    element={<PostDetail />} />

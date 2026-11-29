@@ -125,6 +125,7 @@ async function generateSitemap() {
     // 2. Static Pages
     xmlItems.push(`  <url>\n    <loc>${SITE_URL}/privacy</loc>\n    <priority>0.3</priority>\n    <changefreq>yearly</changefreq>\n  </url>`);
     xmlItems.push(`  <url>\n    <loc>${SITE_URL}/terms</loc>\n    <priority>0.3</priority>\n    <changefreq>yearly</changefreq>\n  </url>`);
+    xmlItems.push(`  <url>\n    <loc>${SITE_URL}/delete-account</loc>\n    <priority>0.3</priority>\n    <changefreq>yearly</changefreq>\n  </url>`);
 
     // 3. Dynamic Post Pages
     boundedPosts.forEach(post => {

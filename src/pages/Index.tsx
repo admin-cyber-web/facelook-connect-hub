@@ -1948,8 +1948,8 @@ const PrivacyPolicyView = ({ setSettingsView, lang }: { setSettingsView: (v: any
             icon: "🗂️",
             title: t("Data Collection", "डेटा संग्रह"),
             body: t(
-              "We collect only minimal data — your email and username — to provide and personalise our services. We never sell your data to third parties.",
-              "हम केवल न्यूनतम डेटा (ईमेल और यूज़रनेम) संग्रह करते हैं। आपका डेटा कभी किसी तीसरे पक्ष को नहीं बेचा जाता।"
+              "We collect your account details (name, email, photo), the posts, photos, videos, comments and messages you share, plus camera, microphone, gallery and location access only when you use those features. We never sell your data to third parties.",
+              "हम आपका खाता विवरण (नाम, ईमेल, फोटो), आपकी पोस्ट, फोटो, वीडियो, कमेंट और मैसेज संग्रह करते हैं। कैमरा, माइक्रोफ़ोन, गैलरी और लोकेशन का उपयोग केवल तभी होता है जब आप वह सुविधा इस्तेमाल करें। आपका डेटा कभी किसी तीसरे पक्ष को नहीं बेचा जाता।"
             ),
           },
           {
@@ -1964,8 +1964,8 @@ const PrivacyPolicyView = ({ setSettingsView, lang }: { setSettingsView: (v: any
             icon: "🔐",
             title: t("Safety & Encryption", "सुरक्षा और एन्क्रिप्शन"),
             body: t(
-              "All your chats, posts, and personal information are protected using industry-standard encryption. Your privacy is our top priority.",
-              "आपके सभी चैट, पोस्ट और व्यक्तिगत जानकारी उद्योग-मानक एन्क्रिप्शन से सुरक्षित हैं। आपकी गोपनीयता हमारी प्राथमिकता है।"
+              "All traffic is encrypted in transit with HTTPS and stored on secure infrastructure with row-level access rules. Your privacy is our top priority.",
+              "सभी डेटा HTTPS से एन्क्रिप्ट होकर सुरक्षित सर्वर पर रखा जाता है और row-level नियमों से सुरक्षित है। आपकी गोपनीयता हमारी प्राथमिकता है।"
             ),
           },
         ].map((item) => (
@@ -1981,7 +1981,7 @@ const PrivacyPolicyView = ({ setSettingsView, lang }: { setSettingsView: (v: any
         ))}
 
         <p className="text-[10px] text-white/25 text-center pt-2">
-          {t("Effective from 2024 · Flicks App", "2024 से प्रभावी · फेसलुक ऐप")}
+          {t("Effective from November 2026 · Flicks India", "नवंबर 2026 से प्रभावी · Flicks India")}
         </p>
       </div>
     </div>
