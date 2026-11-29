@@ -84,7 +84,7 @@ import {
   MessageCircle,
   Share2,
   MoreVertical,
-  ChevronRight,
+  ChevronLeft,
   Loader2,
   Trash2,
   EyeOff,
@@ -2425,11 +2425,6 @@ const CommentThread = ({
   onLongPressAction,
   commentMenuId,
   setCommentMenuId,
-  swipeOffsets,
-  setSwipeOffsets,
-  handleCommentTouchStart,
-  handleCommentTouchMove,
-  handleCommentTouchEnd,
 }: {
   comments: any[];
   commentReactions: Record<string, Record<string, string[]>>;
@@ -2456,11 +2451,6 @@ const CommentThread = ({
   onLongPressAction?: (comment: any, event: React.PointerEvent, onSelect: (action: string) => void) => void;
   commentMenuId: string | null;
   setCommentMenuId: (id: string | null) => void;
-  swipeOffsets: Record<string, number>;
-  setSwipeOffsets: React.Dispatch<React.SetStateAction<Record<string, number>>>;
-  handleCommentTouchStart: (commentId: string, e: React.TouchEvent<HTMLDivElement>) => void;
-  handleCommentTouchMove: (commentId: string, e: React.TouchEvent<HTMLDivElement>) => void;
-  handleCommentTouchEnd: (commentId: string, e: React.TouchEvent<HTMLDivElement>) => void;
 }) => {
   const [animatingEmoji, setAnimatingEmoji] = useState<string | null>(null);
 
@@ -2510,9 +2500,8 @@ const CommentThread = ({
   }, [comments]);
 
   // Recursive function to render a comment and its replies
-  const closeCommentMenu = (commentId: string) => {
+  const closeCommentMenu = (_commentId?: string) => {
     setCommentMenuId(null);
-    setSwipeOffsets((prev) => ({ ...prev, [commentId]: 0 }));
   };
 
   // Reply: set the reply target, then focus the visible comment input.
@@ -2538,7 +2527,6 @@ const CommentThread = ({
     const reactions = commentReactions[comment.id] || {};
     const reactionBarOpen = commentReactionBarId === comment.id;
     const totalReactions = Object.values(reactions).flat().length;
-    const swipeOffset = swipeOffsets[comment.id] || 0;
     const isAuthor = comment.user_id === currentUserId;
     const isPostOwner = postAuthorId === currentUserId;
     const isHidden = comment.is_hidden === true;
@@ -2546,24 +2534,22 @@ const CommentThread = ({
 
     return (
       <div key={comment.id} className={`flex flex-col ${depth > 0 ? "ml-4 border-l border-white/10 pl-3" : ""}`}>
-        {/* Comment row wrapper: horizontal swipe + arrow action strip */}
-        <div
-          className="relative overflow-hidden rounded-2xl"
-          onTouchStart={!isEditing ? (e) => handleCommentTouchStart(comment.id, e) : undefined}
-          onTouchMove={!isEditing ? (e) => handleCommentTouchMove(comment.id, e) : undefined}
-          onTouchEnd={!isEditing ? (e) => handleCommentTouchEnd(comment.id, e) : undefined}
-          onTouchCancel={!isEditing ? (e) => handleCommentTouchEnd(comment.id, e) : undefined}
-          onContextMenu={!isEditing ? (e) => e.preventDefault() : undefined}
-        >
-          {/* Fast swipe / arrow action bar */}
+        {/* Comment row wrapper: animated arrow + sliding action menu */}
+        <div className="relative overflow-hidden rounded-2xl">
+          {/* Arrow-triggered action menu: slides in from left to right */}
+          <AnimatePresence initial={false}>
           {isMenuOpen && (
-            <div
-              className="mb-1.5 flex items-center gap-1.5 overflow-x-auto rounded-xl bg-black/80 px-2 py-1.5 border border-white/10"
+            <motion.div
+              key="fame-comment-action-menu"
+              initial={{ x: -28, opacity: 0 }}
+              animate={{ x: 0, opacity: 1 }}
+              exit={{ x: -20, opacity: 0 }}
+              transition={{ duration: 0.18, ease: "easeOut" }}
+              className="mb-1.5 flex items-center gap-1.5 overflow-x-auto rounded-xl border border-pink-400/25 bg-[#0b0208] px-2 py-1.5 shadow-lg shadow-black/50"
               onClick={(e) => e.stopPropagation()}
+              role="menu"
+              aria-label={`Actions for ${comment.author || "comment"}`}
             >
-              <span className="shrink-0 text-[10px] font-bold text-pink-300 px-1.5 py-0.5 rounded bg-pink-500/10">
-                Swipe Menu
-              </span>
               <button
                 type="button"
                 onClick={(e) => {
@@ -2643,17 +2629,11 @@ const CommentThread = ({
               >
                 <X size={13} />
               </button>
-            </div>
+            </motion.div>
           )}
+          </AnimatePresence>
 
-          <div
-            data-comment-row-id={comment.id}
-            className="flex items-start gap-2.5"
-            style={{
-              transform: swipeOffset !== 0 ? `translateX(${swipeOffset}px)` : undefined,
-              transition: "transform 130ms ease-out",
-            }}
-          >
+          <div data-comment-row-id={comment.id} className="flex items-start gap-2.5">
             <div
               className="w-7 h-7 shrink-0 rounded-full overflow-hidden bg-gradient-to-br from-pink-500 to-purple-600 flex items-center justify-center text-white font-semibold text-xs"
               onClick={() => comment.user_id && onProfileClick(comment.user_id)}
@@ -2686,29 +2666,31 @@ const CommentThread = ({
                     Hidden by {comment.hidden_by_name || "moderator"}
                   </span>
                 )}
-                {/* Tap the arrow (or swipe the row) to open the action strip */}
-                <button
+                {/* Animated arrow: toggles this comment's action menu */}
+                <motion.button
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
-                    const nextOpen = !isMenuOpen;
-                    setCommentMenuId(nextOpen ? comment.id : null);
-                    setSwipeOffsets((prev) => ({ ...prev, [comment.id]: nextOpen ? -24 : 0 }));
+                    setCommentMenuId(isMenuOpen ? null : comment.id);
                   }}
                   onPointerDown={(e) => e.stopPropagation()}
                   onMouseDown={(e) => e.stopPropagation()}
                   onTouchStart={(e) => e.stopPropagation()}
-                  aria-label="Open comment swipe menu"
+                  aria-label={isMenuOpen ? "Close comment actions" : "Open comment actions"}
                   aria-expanded={isMenuOpen}
-                  className="ml-auto shrink-0 -mr-1.5 flex items-center gap-0.5 rounded-l-full bg-white/[0.06] hover:bg-white/[0.12] px-1.5 py-0.5 text-white/55 hover:text-white transition-colors"
+                  className="ml-auto shrink-0 -mr-1.5 flex items-center gap-0.5 rounded-l-full bg-white/[0.06] px-1.5 py-0.5 text-white/55 transition-colors hover:bg-white/[0.12] hover:text-white"
                 >
-                  {isMenuOpen && (
-                    <span className="text-[9px] font-bold tracking-tight text-pink-300">
-                      Swipe
-                    </span>
-                  )}
-                  <ChevronRight size={13} />
-                </button>
+                  <motion.span
+                    className="flex items-center"
+                    animate={{ x: isMenuOpen ? [0, -2.5, 0] : [0, 2.5, 0] }}
+                    transition={{ duration: 1.3, repeat: Infinity, ease: "easeInOut" }}
+                  >
+                    <ChevronLeft
+                      size={14}
+                      className={isMenuOpen ? "text-pink-300" : ""}
+                    />
+                  </motion.span>
+                </motion.button>
               </div>
               {isEditing ? (
                 <div
@@ -2908,11 +2890,6 @@ type PostDetailViewProps = {
   userCommentReactions: Record<string, string>;
   commentMenuId: string | null;
   setCommentMenuId: React.Dispatch<React.SetStateAction<string | null>>;
-  swipeOffsets: Record<string, number>;
-  setSwipeOffsets: React.Dispatch<React.SetStateAction<Record<string, number>>>;
-  handleCommentTouchStart: (commentId: string, e: React.TouchEvent<HTMLDivElement>) => void;
-  handleCommentTouchMove: (commentId: string, e: React.TouchEvent<HTMLDivElement>) => void;
-  handleCommentTouchEnd: (commentId: string, e: React.TouchEvent<HTMLDivElement>) => void;
 };
 const PostDetailView = ({
   post,
@@ -2946,11 +2923,6 @@ const PostDetailView = ({
   userCommentReactions,
   commentMenuId,
   setCommentMenuId,
-  swipeOffsets,
-  setSwipeOffsets,
-  handleCommentTouchStart,
-  handleCommentTouchMove,
-  handleCommentTouchEnd,
 }: PostDetailViewProps) => {
   const topLevel = (comments ?? []).filter((comment) => !comment.parent_id);
   const isPostOwner =
@@ -3070,11 +3042,6 @@ const PostDetailView = ({
 userCommentReactions={userCommentReactions}
               commentMenuId={commentMenuId}
               setCommentMenuId={setCommentMenuId}
-              swipeOffsets={swipeOffsets}
-              setSwipeOffsets={setSwipeOffsets}
-              handleCommentTouchStart={handleCommentTouchStart}
-              handleCommentTouchMove={handleCommentTouchMove}
-              handleCommentTouchEnd={handleCommentTouchEnd}
             />
           )}
         </section>
@@ -4587,13 +4554,6 @@ const [editingFeedComment, setEditingFeedComment] = useState<{
     string | null
   >(null);
   const [commentMenuId, setCommentMenuId] = useState<string | null>(null);
-  const [swipeOffsets, setSwipeOffsets] = useState<Record<string, number>>({});
-  const swipeStartRef = useRef<{ id: string; x: number; y: number; locked: "h" | "v" | null }>({
-    id: "",
-    x: 0,
-    y: 0,
-    locked: null,
-  });
   useDismissableReactionPicker(
     reactionBarPostId !== null,
     () => setReactionBarPostId(null),
@@ -4606,59 +4566,9 @@ const [editingFeedComment, setEditingFeedComment] = useState<{
   );
   useDismissableReactionPicker(
     commentMenuId !== null,
-    () => {
-      setCommentMenuId(null);
-      setSwipeOffsets((prev) =>
-        Object.fromEntries(Object.keys(prev).map((key) => [key, 0])),
-      );
-    },
+    () => setCommentMenuId(null),
     "fame-comment-menu",
   );
-
-  // FlicksFeed-style touch swipe handlers for comments
-  const handleCommentTouchStart = useCallback((commentId: string, e: React.TouchEvent<HTMLDivElement>) => {
-    e.stopPropagation();
-    if (e.touches.length !== 1) return;
-    swipeStartRef.current = {
-      id: commentId,
-      x: e.touches[0].clientX,
-      y: e.touches[0].clientY,
-      locked: null,
-    };
-  }, []);
-
-  const handleCommentTouchMove = useCallback((commentId: string, e: React.TouchEvent<HTMLDivElement>) => {
-    e.stopPropagation();
-    if (e.touches.length !== 1 || swipeStartRef.current.id !== commentId) return;
-    const dx = e.touches[0].clientX - swipeStartRef.current.x;
-    const dy = e.touches[0].clientY - swipeStartRef.current.y;
-
-    if (!swipeStartRef.current.locked) {
-      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
-      swipeStartRef.current.locked = Math.abs(dx) >= Math.abs(dy) ? "h" : "v";
-    }
-
-    if (swipeStartRef.current.locked === "h") {
-      const clamped = Math.max(-96, Math.min(96, dx));
-      setSwipeOffsets((prev) => ({ ...prev, [commentId]: clamped }));
-      if (Math.abs(clamped) >= 36) {
-        setCommentMenuId(commentId);
-      }
-    }
-  }, []);
-
-  const handleCommentTouchEnd = useCallback((commentId: string, e: React.TouchEvent<HTMLDivElement>) => {
-    e.stopPropagation();
-    if (swipeStartRef.current.id !== commentId) return;
-    const currentOffset = swipeOffsets[commentId] ?? 0;
-    if (Math.abs(currentOffset) >= 36) {
-      setCommentMenuId(commentId);
-      setSwipeOffsets((prev) => ({ ...prev, [commentId]: currentOffset < 0 ? -56 : 56 }));
-    } else {
-      setSwipeOffsets((prev) => ({ ...prev, [commentId]: 0 }));
-    }
-    swipeStartRef.current = { id: "", x: 0, y: 0, locked: null };
-  }, [swipeOffsets]);
 
   const [commentReactions, setCommentReactions] = useState<
     Record<string, Record<string, string[]>>
@@ -8548,11 +8458,6 @@ const [editingFeedComment, setEditingFeedComment] = useState<{
                             userCommentReactions={userCommentReactions}
                             commentMenuId={commentMenuId}
                             setCommentMenuId={setCommentMenuId}
-                            swipeOffsets={swipeOffsets}
-                            setSwipeOffsets={setSwipeOffsets}
-                            handleCommentTouchStart={handleCommentTouchStart}
-                            handleCommentTouchMove={handleCommentTouchMove}
-                            handleCommentTouchEnd={handleCommentTouchEnd}
                           />
                         )}
                       </div>
@@ -9516,11 +9421,6 @@ const [editingFeedComment, setEditingFeedComment] = useState<{
               userCommentReactions={userCommentReactions}
               commentMenuId={commentMenuId}
               setCommentMenuId={setCommentMenuId}
-              swipeOffsets={swipeOffsets}
-              setSwipeOffsets={setSwipeOffsets}
-              handleCommentTouchStart={handleCommentTouchStart}
-              handleCommentTouchMove={handleCommentTouchMove}
-              handleCommentTouchEnd={handleCommentTouchEnd}
             />
           );
         })()}
