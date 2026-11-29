@@ -19,6 +19,7 @@ import {
   Zap,
 } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
+import { requestUserMedia } from "@/lib/permissionPrompts";
 
 // ── LUT Definitions ────────────────────────────────────────────────────────────
 const LUTS = [
@@ -170,15 +171,22 @@ const SnapyStudio: React.FC<SnapyStudioProps> = ({ userId }) => {
       streamRef.current = null;
     }
     setCameraError("");
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
+    const { stream, message } = await requestUserMedia(
+      {
         video: {
           facingMode,
           width: { ideal: 1280, max: 1280 },
           height: { ideal: 720, max: 720 },
         },
         audio: false,
-      });
+      },
+      "camera",
+    );
+    if (!stream) {
+      setCameraError(message ?? "Camera access nahi mila. Permissions check karein.");
+      return;
+    }
+    try {
       if (requestId !== cameraRequestRef.current) {
         stream.getTracks().forEach((t) => t.stop());
         return;
@@ -188,8 +196,10 @@ const SnapyStudio: React.FC<SnapyStudioProps> = ({ userId }) => {
         videoRef.current.srcObject = stream;
         await videoRef.current.play();
       }
-    } catch (err: any) {
-      setCameraError(err.message || "Camera access denied.");
+    } catch {
+      stream.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+      setCameraError("Camera preview start nahi hua. Ek baar retry karein.");
     }
   }, [facingMode]);
 

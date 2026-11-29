@@ -3,6 +3,7 @@
 // It gets the OneSignal subscription ID and saves it to profiles.onesignal_player_id.
 
 import { supabase } from "@/lib/supabaseClient";
+import { notifyNotificationsDeniedOnce } from "@/lib/permissionPrompts";
 
 declare global {
   interface Window {
@@ -38,6 +39,9 @@ export async function registerPushPlayer(userId: string): Promise<void> {
       const permission = await OneSignal.Notifications.permission;
       if (!permission) {
         await OneSignal.Notifications.requestPermission();
+        if (!(await OneSignal.Notifications.permission)) {
+          notifyNotificationsDeniedOnce();
+        }
       }
 
       // Get the subscription ID for this browser

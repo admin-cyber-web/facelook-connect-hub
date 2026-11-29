@@ -11,6 +11,7 @@
  */
 import { memo, useEffect, useState, useMemo } from "react";
 import ActiveStatusAvatar from "./ActiveStatusAvatar";
+import { notifyLocationDeniedOnce } from "@/lib/permissionPrompts";
 
 // ── Types ────────────────────────────────────────────────────────────────────
 export interface TickerProfile {
@@ -108,7 +109,10 @@ function loadWeather(): void {
           resolve(null);
         }
       },
-      () => resolve(null),
+      (error) => {
+        notifyLocationDeniedOnce(error);
+        resolve(null);
+      },
       { timeout: 9000, maximumAge: 1800000 } // 30 min cache
     );
   });
