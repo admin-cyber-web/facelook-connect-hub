@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useLayoutEffect, useRef, lazy, Suspense } from "react";
+import React, { useState, useEffect, useLayoutEffect, useRef, Suspense } from "react";
 import { useLocation } from "react-router-dom";
 import { createPortal } from "react-dom";
 import { requestShareModal } from "../lib/shareModal";
@@ -75,6 +75,7 @@ import PullToRefresh from "@/components/PullToRefresh";
 import ShareVibeComposer from "@/components/ShareVibeComposer";
 import { isAdminEmail } from "@/lib/adminConfig";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { lazyWithRetry } from "@/lib/lazyWithRetry";
 import { useDataCache } from "@/context/DataCacheContext";
 import { useOnlineUsers } from "@/context/OnlineUsersContext";
 import { NavigationProvider } from "@/context/NavigationContext";
@@ -82,25 +83,25 @@ import ActiveStatusAvatar from "@/components/ActiveStatusAvatar";
 import { getBunnyVideoThumbnailUrl } from "@/hooks/useBunnyVideoStatus";
 
 // ── Lazy-loaded feature sections (breaks circular deps + improves load time) ──
-const FameFeed       = lazy(() => import("@/components/FameFeed"));
-const StoryBar       = lazy(() => import("@/components/StoryBar"));
-const FlicksFeed     = lazy(() => import("@/components/FlicksFeed"));
-const ChatSystem     = lazy(() => import("@/components/ChatSystem"));
-const ProximitySatellite = lazy(() => import("@/components/ProximitySatellite"));
-const CirclePage     = lazy(() => import("@/components/CirclePage"));
-const HooksHub       = lazy(() => import("@/components/HooksHub"));
-const SurveyFeed     = lazy(() => import("@/components/SurveyFeed"));
-const SnapyStudio    = lazy(() => import("@/components/SnapyStudio"));
-const QuotesMaker    = lazy(() => import("@/components/QuotesMaker"));
-const AdminDashboard = lazy(() => import("@/components/AdminDashboard"));
-const MagnetDashboard= lazy(() => import("@/components/MagnetDashboard"));
-const FlicksStudio   = lazy(() => import("@/components/FlicksStudio"));
-const ReelStudio     = lazy(() => import("@/components/ReelStudio"));
-const ConnectionPanel= lazy(() => import("@/components/ConnectionPanel"));
-const CreatePost     = lazy(() => import("@/components/CreatePost"));
-const Chat19         = lazy(() => import("@/components/Chat19"));
-const MyOrdersDrawer = lazy(() => import("@/components/AdminMarketplace").then(module => ({ default: module.MyOrdersDrawer })));
-const AdminMarketplacePanel = lazy(() => import("@/components/AdminMarketplace").then(module => ({ default: module.AdminMarketplacePanel })));
+const FameFeed       = lazyWithRetry(() => import("@/components/FameFeed"));
+const StoryBar       = lazyWithRetry(() => import("@/components/StoryBar"));
+const FlicksFeed     = lazyWithRetry(() => import("@/components/FlicksFeed"));
+const ChatSystem     = lazyWithRetry(() => import("@/components/ChatSystem"));
+const ProximitySatellite = lazyWithRetry(() => import("@/components/ProximitySatellite"));
+const CirclePage     = lazyWithRetry(() => import("@/components/CirclePage"));
+const HooksHub       = lazyWithRetry(() => import("@/components/HooksHub"));
+const SurveyFeed     = lazyWithRetry(() => import("@/components/SurveyFeed"));
+const SnapyStudio    = lazyWithRetry(() => import("@/components/SnapyStudio"));
+const QuotesMaker    = lazyWithRetry(() => import("@/components/QuotesMaker"));
+const AdminDashboard = lazyWithRetry(() => import("@/components/AdminDashboard"));
+const MagnetDashboard= lazyWithRetry(() => import("@/components/MagnetDashboard"));
+const FlicksStudio   = lazyWithRetry(() => import("@/components/FlicksStudio"));
+const ReelStudio     = lazyWithRetry(() => import("@/components/ReelStudio"));
+const ConnectionPanel= lazyWithRetry(() => import("@/components/ConnectionPanel"));
+const CreatePost     = lazyWithRetry(() => import("@/components/CreatePost"));
+const Chat19         = lazyWithRetry(() => import("@/components/Chat19"));
+const MyOrdersDrawer = lazyWithRetry(() => import("@/components/AdminMarketplace").then(module => ({ default: module.MyOrdersDrawer })));
+const AdminMarketplacePanel = lazyWithRetry(() => import("@/components/AdminMarketplace").then(module => ({ default: module.AdminMarketplacePanel })));
 // ── Reusable styled blocks ───────────────────────────────────────────────────
 const GlassCard = ({ children, className = "", noPadding = false }: any) => (
   <div

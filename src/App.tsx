@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { ADMIN_EMAILS, isAdminEmail } from "./lib/adminConfig";
@@ -9,6 +9,7 @@ import { checkSupabaseReachable, supabase } from "@/lib/supabaseClient";
 import { NETWORK_FAILURE_EVENT, SUPABASE_REACHABLE_EVENT } from "@/lib/networkStatus";
 import type { Session } from "@supabase/supabase-js";
 import { registerPushPlayer } from "@/lib/oneSignalPush";
+import { lazyWithRetry } from "./lib/lazyWithRetry";
 
 import CurvedEdgeOverlay from "./components/CurvedEdgeOverlay";
 import SharePopupHost from "./components/SharePopupHost";
@@ -19,19 +20,19 @@ import { SavedPostsProvider } from "./context/SavedPostsContext";
 import { HelmetProvider, Helmet } from "react-helmet-async";
 import OfflineConnectionScreen from "./components/OfflineConnectionScreen";
 
-const Index         = lazy(() => import("./pages/Index"));
-const ProfileTimelinePage = lazy(() => import("./pages/ProfileTimelinePage"));
-const SavedItemsPage = lazy(() => import("./pages/SavedItemsPage"));
-const Privacy       = lazy(() => import("./pages/Privacy"));
-const Terms         = lazy(() => import("./pages/Terms"));
-const DataInfo      = lazy(() => import("./pages/DataInfo"));
-const NotFound      = lazy(() => import("./pages/NotFound"));
-const LoginScreen   = lazy(() => import("./components/LoginScreen"));
-const PostDetail    = lazy(() => import("./pages/PostDetail"));
-const SurveyDetail  = lazy(() => import("./pages/SurveyDetail"));
-const InviteLanding = lazy(() => import("./pages/InviteLanding"));
-const DesignPreview = lazy(() => import("./pages/DesignPreview"));
-const Chat19        = lazy(() => import("./components/Chat19"));
+const Index         = lazyWithRetry(() => import("./pages/Index"));
+const ProfileTimelinePage = lazyWithRetry(() => import("./pages/ProfileTimelinePage"));
+const SavedItemsPage = lazyWithRetry(() => import("./pages/SavedItemsPage"));
+const Privacy       = lazyWithRetry(() => import("./pages/Privacy"));
+const Terms         = lazyWithRetry(() => import("./pages/Terms"));
+const DataInfo      = lazyWithRetry(() => import("./pages/DataInfo"));
+const NotFound      = lazyWithRetry(() => import("./pages/NotFound"));
+const LoginScreen   = lazyWithRetry(() => import("./components/LoginScreen"));
+const PostDetail    = lazyWithRetry(() => import("./pages/PostDetail"));
+const SurveyDetail  = lazyWithRetry(() => import("./pages/SurveyDetail"));
+const InviteLanding = lazyWithRetry(() => import("./pages/InviteLanding"));
+const DesignPreview = lazyWithRetry(() => import("./pages/DesignPreview"));
+const Chat19        = lazyWithRetry(() => import("./components/Chat19"));
 
 function NativeAndroidRoutePolicy({ authenticated }: { authenticated: boolean }) {
   const { pathname } = useLocation();

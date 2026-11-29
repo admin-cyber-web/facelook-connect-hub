@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
 import { toast } from "sonner";
 import { sharePost } from "@/lib/sharePost";
@@ -8,8 +8,9 @@ import FriendWallPresentation, {
   type FriendWallPostView,
 } from "./FriendWallPresentation";
 import ProfilePostDetail from "./ProfilePostDetail";
+import { lazyWithRetry } from "@/lib/lazyWithRetry";
 
-const CreatePost = lazy(() => import("./CreatePost"));
+const CreatePost = lazyWithRetry(() => import("./CreatePost"));
 
 type WallPostRow = {
   id: string;

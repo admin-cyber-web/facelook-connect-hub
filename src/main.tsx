@@ -3,12 +3,14 @@ import App from "./App.tsx";
 import "./index.css";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { installGlobalInteractionIsolation } from "./lib/globalInteractionIsolation";
+import { installChunkReloadHandler } from "./lib/lazyWithRetry";
 // eruda is a dev-only console; it must never ship in a release build.
 if (import.meta.env.DEV && typeof window !== "undefined") {
   void import("eruda").then(({ default: eruda }) => eruda.init());
 }
 
 const cleanupInteractionIsolation = installGlobalInteractionIsolation();
+installChunkReloadHandler();
 if (import.meta.hot) {
   import.meta.hot.dispose(cleanupInteractionIsolation);
 }

@@ -1,5 +1,4 @@
 import {
-  lazy,
   Suspense,
   useCallback,
   useEffect,
@@ -17,6 +16,7 @@ import { buildPostShareUrl, buildShareText } from "@/lib/universalShare";
 import { fetchBunnyVideoReadiness, getPostBunnyVideoId } from "@/lib/bunnyVideoReadiness";
 import { getBunnyVideoThumbnailUrl } from "@/hooks/useBunnyVideoStatus";
 import FriendWall from "@/components/FriendWall";
+import { lazyWithRetry } from "@/lib/lazyWithRetry";
 import {
   FullProfilePage,
   type ProfileNavigationFriend,
@@ -26,8 +26,8 @@ import {
   type ProfileViewState,
 } from "@/components/profile-navigation";
 
-const ChatSystem = lazy(() => import("@/components/ChatSystem"));
-const ReelStudio = lazy(() => import("@/components/ReelStudio"));
+const ChatSystem = lazyWithRetry(() => import("@/components/ChatSystem"));
+const ReelStudio = lazyWithRetry(() => import("@/components/ReelStudio"));
 
 const MEDIA_PAGE_SIZE = 24;
 const MEDIA_POST_FILTER =

@@ -1,7 +1,8 @@
-import React, { createContext, useContext, useState, useCallback, lazy, Suspense } from "react";
+import React, { createContext, useContext, useState, useCallback, Suspense } from "react";
+import { lazyWithRetry } from "../lib/lazyWithRetry";
 
 // Keep avatar taps lightweight and separate from the full timeline route.
-const UserProfilePreview = lazy(
+const UserProfilePreview = lazyWithRetry(
   () => import("../components/UserProfilePreviewModal"),
 );
 
