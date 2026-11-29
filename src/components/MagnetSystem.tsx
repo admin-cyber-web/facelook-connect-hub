@@ -1784,6 +1784,10 @@ export function PostVoiceStrip({ postId, postType, postOwnerId, currentUserId = 
 // ── MagnetButton ──────────────────────────────────────────────────────────────
 
 interface MagnetButtonProps {
+  // MagnetButton always renders its own 🔗 button. Never use it as a wrapper
+  // around Like/Comment/Share icons — it ignores children and would show the
+  // magnet icon + "Login to use Link!" for those actions instead.
+  children?: never;
   postId: string;
   postType: string;
   postOwnerId: string;
