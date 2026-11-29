@@ -99,6 +99,12 @@ export function getReelSettings(post: any) {
       metadata.music_track_url,
       metadata.vibe_audio_url,
     ),
+    audioTitle: firstNonBlank(
+      post?.audio_title,
+      post?.music_track_title,
+      metadata.audio_title,
+      metadata.music_track_title,
+    ) || "Original Sound",
     filter,
     playbackRate,
     cssFilter:

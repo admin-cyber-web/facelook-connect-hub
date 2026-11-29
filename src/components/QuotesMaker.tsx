@@ -311,7 +311,7 @@ const QuotesMaker: React.FC<Props> = ({ userId, userName = "", onClose, onPostSu
 
   // ── Post to FameFeed ──────────────────────────────────────────────────────
   const handlePost = async () => {
-    if (!displayText) return toast.error("Pehle koi quote select karo!");
+if (!displayText) return toast.error("Select a quote first!");
     setPosting(true);
     try {
       const blob     = await getBlob();
@@ -353,7 +353,7 @@ const QuotesMaker: React.FC<Props> = ({ userId, userName = "", onClose, onPostSu
 
   // ── Post as 24-hr Story ───────────────────────────────────────────────────
   const handlePostStory = async () => {
-    if (!displayText) return toast.error("Pehle koi quote select karo!");
+if (!displayText) return toast.error("Select a quote first!");
     setPostingStory(true);
     try {
       const blob     = await getBlob();
@@ -374,10 +374,10 @@ const QuotesMaker: React.FC<Props> = ({ userId, userName = "", onClose, onPostSu
       });
       if (dbErr) throw dbErr;
 
-      toast.success("📖 Story 24 ghante ke liye live ho gayi!");
+toast.success("📖 Story is live for 24 hours!");
       onClose?.();
     } catch (err: any) {
-      toast.error(err?.message ?? "Story post nahi ho saki. Try again!");
+      toast.error(err?.message ?? "Couldn't post story. Try again!");
     } finally {
       setPostingStory(false);
     }
@@ -385,7 +385,7 @@ const QuotesMaker: React.FC<Props> = ({ userId, userName = "", onClose, onPostSu
 
   // ── Web Share / Download ──────────────────────────────────────────────────
   const handleShare = (event: React.MouseEvent<HTMLButtonElement>) => {
-    if (!displayText) return toast.error("Pehle koi quote select karo!");
+if (!displayText) return toast.error("Select a quote first!");
     requestShareModal(
       {
         id: `quote-${userId}`,
@@ -451,7 +451,7 @@ const QuotesMaker: React.FC<Props> = ({ userId, userName = "", onClose, onPostSu
             {!displayText && (
               <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
                 <span className="text-white/30 text-sm font-semibold px-6 text-center">
-                  Neeche Quote tab mein se koi quote choose karo
+Select a quote from the Quote tab below
                 </span>
               </div>
             )}

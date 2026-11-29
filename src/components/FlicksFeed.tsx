@@ -1710,16 +1710,14 @@ const FlickCard = memo(({ post, isActive, isPreloaded, isNext, isWarmNext, curre
               loop
             />
           )}
-          {isCreator && bunnyVideoId && !bunnyVideoReady && (
+{isCreator && bunnyVideoId && !bunnyVideoReady && (
             <BunnyCreatorProcessingOverlay
-              status={bunnyVideoStatus}
-              posterUrl={post.thumb_url || post.cover_url}
+              state={bunnyVideoStatus}
             />
           )}
           {!isCreator && bunnyVideoId && !bunnyVideoReady && (
             <BunnyVideoStatusOverlay
-              status={bunnyVideoStatus}
-              posterUrl={post.thumb_url || post.cover_url}
+              state={bunnyVideoStatus}
               onRetry={() => {
                 hlsPlayback.retry();
                 const v = videoRef.current;
@@ -1820,14 +1818,10 @@ const FlickCard = memo(({ post, isActive, isPreloaded, isNext, isWarmNext, curre
           </span>
         </div>
 
-        {/* 4. Save */}
+{/* 4. Save */}
         <div className="flex flex-col items-center">
           <SavePostButton
             postId={post._raw_id || post.id}
-            userId={currentUserId || undefined}
-            size="sm"
-            variant="overlay"
-            showLabel={false}
           />
         </div>
 
@@ -1956,12 +1950,11 @@ const FlickCard = memo(({ post, isActive, isPreloaded, isNext, isWarmNext, curre
               </span>
             </button>
 
-            <div className="flex items-center gap-1.5 shrink-0">
+<div className="flex items-center gap-1.5 shrink-0">
               {vibeAudioUrl && (
                 <VibeAudioToggle
                   postId={vibePostId}
                   audioUrl={vibeAudioUrl}
-                  isActive={isActive}
                 />
               )}
               {post.author_id && post.author_id !== currentUserId && onBridgeChat && (

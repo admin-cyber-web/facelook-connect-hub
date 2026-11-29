@@ -254,7 +254,7 @@ const EditPageModal = ({ page, userId, onClose, onSaved }:
         transition={{ type: "spring", damping: 26, stiffness: 260 }}
         className="w-full max-w-lg bg-white rounded-t-3xl overflow-hidden shadow-2xl">
         <div className="flex items-center justify-between px-5 pt-5 pb-3 border-b border-gray-100">
-          <h2 className="font-black text-gray-800 text-[16px] flex items-center gap-2"><Pencil size={16} className="text-blue-600" /> Page Edit Karo</h2>
+<h2 className="font-black text-gray-800 text-[16px] flex items-center gap-2"><Pencil size={16} className="text-blue-600" /> Edit Page</h2>
           <button onClick={onClose} className="p-2 hover:bg-gray-100 rounded-full text-gray-400"><X size={20} /></button>
         </div>
         <div className="p-5 space-y-4 overflow-y-auto" style={{ maxHeight: "76vh" }}>
@@ -290,7 +290,7 @@ const EditPageModal = ({ page, userId, onClose, onSaved }:
             className="w-full py-3.5 rounded-2xl font-black text-[14px] text-white flex items-center justify-center gap-2"
             style={{ background: "linear-gradient(135deg,#2563eb,#1d4ed8)" }}>
             {saving ? <Loader2 size={18} className="animate-spin" /> : <Check size={18} />}
-            {saving ? "Save ho raha hai..." : "Changes Save Karo"}
+{saving ? "Saving..." : "Save Changes"}
           </motion.button>
         </div>
       </motion.div>
@@ -600,7 +600,7 @@ const AddPostModal = ({ pageId, userId, isOwner, pageName, onClose, onPosted }:
               color: (content.trim() || mediaFile) && !saving ? "#fff" : "#9ca3af",
             }}>
             {saving ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} />}
-            {saving ? "Upload ho raha hai..." : isOwner ? "Post Karo" : "Submit for Approval"}
+{saving ? "Uploading..." : isOwner ? "Post" : "Submit for Approval"}
           </motion.button>
         </div>
       </motion.div>
@@ -690,8 +690,8 @@ const CreatePageModal = ({ userId, onClose, onCreated }:
           {/* Description */}
           <div>
             <label className="text-[11px] font-black text-gray-500 uppercase tracking-wide mb-1 block">Bio / Description</label>
-            <textarea value={form.description} onChange={e => setForm(p => ({ ...p, description: e.target.value }))}
-              placeholder="Page kiske baare mein hai..." rows={2}
+<textarea value={form.description} onChange={e => setForm(p => ({ ...p, description: e.target.value }))}
+              placeholder="What's this page about?" rows={2}
               className="w-full border border-gray-200 rounded-xl px-4 py-3 text-[14px] font-semibold text-gray-800 outline-none focus:border-blue-500 resize-none transition-colors" />
           </div>
 
@@ -1045,7 +1045,7 @@ const fetchPosts = useCallback(async () => {
       setMemberCount(p => Math.max(0, p + (wasFollowing ? 1 : -1)));
       const e = err as { code?: string; message?: string } | null;
       const msg = e?.code === "42P01"
-        ? "page_followers table nahi mili. Supabase mein SQL migration run karo."
+? "page_followers table not found. Run Supabase SQL migration."
         : e?.code === "42501"
         ? "Permission denied — check RLS policies on page_followers."
         : `Follow failed: ${e?.message || "Unknown error"}`;
@@ -1093,11 +1093,11 @@ const fetchPosts = useCallback(async () => {
     }
   };
 
-  const deletePost = async (postId: string) => {
+const deletePost = async (postId: string) => {
     // Permission guard: only owner or the post's own author may delete
     const target = posts.find(p => p.id === postId);
     if (!isOwner && target?.author_id !== userId) {
-      toast.error("Sirf apni post delete kar sakte ho.");
+      toast.error("You can only delete your own posts.");
       setConfirmDeletePost(null);
       return;
     }
@@ -1306,8 +1306,7 @@ const { data, error } = await supabase
     }
   };
 
-  // ── Invitee accepts an owner-sent invite on the page ─────────────────────
-  // ── Invitee accepts an owner-sent invite on the page ─────────────────────
+// ── Invitee accepts an owner-sent invite on the page ─────────────────────
   const acceptMyInvite = async () => {
     setAcceptingInvite(true);
     const { data: row } = await supabase
@@ -1332,7 +1331,7 @@ const { data, error } = await supabase
       setHasPendingInvite(false);
       setIsContributor(true);
       setContributorExpired(false);
-      toast.success("Invite accept kar liya! Ab aap is page par post kar sakte ho.");
+      toast.success("Invite accepted! You can now post on this page.");
     }
     setAcceptingInvite(false);
   };
@@ -1358,9 +1357,9 @@ const { data, error } = await supabase
         });
       }
       setHasPendingJoinReq(true);
-      toast.success("Join request bhej di! Owner ke accept karne ka wait karo.");
+      toast.success("Join request sent! Waiting for owner to accept.");
     } else {
-      toast.error("Request bhejne mein dikkat aayi. Dobara try karo.");
+      toast.error("Failed to send request. Please try again.");
     }
     setRequestingJoin(false);
   };
@@ -1386,7 +1385,7 @@ const { data, error } = await supabase
     });
     setPendingInvites(prev => prev.filter(i => i.id !== inviteId));
     setAcceptingId(null);
-    toast.success(`${inviteeName || "User"} ko ${durLabel} ke liye posting access de diya!`);
+toast.success(`${inviteeName || "User"} granted posting access for ${durLabel}!`);
   };
 
   // ── Approve / Reject a pending-approval contributor post ──────────────────
@@ -1754,8 +1753,8 @@ const { data, error } = await supabase
           {!loading && posts.filter(p => p.status === "pending_approval").length === 0 && (
             <div className="flex flex-col items-center justify-center py-16 gap-3">
               <CheckSquare size={40} className="text-white/18" strokeWidth={1.2} />
-              <p className="text-[12px] font-black uppercase tracking-widest text-white/28">Koi pending approval nahi</p>
-              <p className="text-[11px] text-white/20 text-center px-6">Contributors ke posts yahan review ke liye aayenge</p>
+<p className="text-[12px] font-black uppercase tracking-widest text-white/28">No pending approvals</p>
+              <p className="text-[11px] text-white/20 text-center px-6">Contributor posts will appear here for review</p>
             </div>
           )}
           {posts.filter(p => p.status === "pending_approval").map(post => {
@@ -2077,7 +2076,7 @@ const { data, error } = await supabase
               onClick={e => e.stopPropagation()}>
               <div className="flex items-center justify-between mb-4">
                 <h3 className="font-black text-white text-[16px] flex items-center gap-2">
-                  <Pencil size={16} className="text-blue-400" /> Post Edit Karo
+<Pencil size={16} className="text-blue-400" /> Edit Post
                 </h3>
                 <button onClick={() => setEditingPost(null)} className="p-1.5 rounded-full text-white/50 hover:bg-white/10">
                   <X size={18} />
@@ -2119,8 +2118,8 @@ const { data, error } = await supabase
                 style={{ background: "rgba(239,68,68,0.18)", border: "1px solid rgba(239,68,68,0.35)" }}>
                 <Trash2 size={22} className="text-red-400" />
               </div>
-              <p className="text-white font-black text-center text-[16px] mb-1">Post Delete Karo?</p>
-              <p className="text-white/40 text-center text-[12px] mb-5">Yeh post hamesha ke liye delete ho jayegi.</p>
+<p className="text-white font-black text-center text-[16px] mb-1">Delete this post?</p>
+              <p className="text-white/40 text-center text-[12px] mb-5">This post will be permanently deleted.</p>
               <div className="flex gap-2">
                 <button type="button" disabled={deletePostSaving} onClick={event => {
                   event.preventDefault();
@@ -2156,8 +2155,8 @@ const { data, error } = await supabase
                 style={{ background: "rgba(239,68,68,0.18)", border: "1px solid rgba(239,68,68,0.35)" }}>
                 <Trash2 size={22} className="text-red-400" />
               </div>
-              <p className="text-white font-black text-center text-[16px] mb-1">Page Delete Karo?</p>
-              <p className="text-white/40 text-center text-[12px] mb-5">Yeh page aur iske saare posts hamesha ke liye delete ho jayenge.</p>
+<p className="text-white font-black text-center text-[16px] mb-1">Delete this page?</p>
+              <p className="text-white/40 text-center text-[12px] mb-5">This page and all its posts will be permanently deleted.</p>
               <div className="flex gap-2">
                 <button onClick={() => setShowDeletePageConfirm(false)}
                   className="flex-1 py-3 rounded-2xl font-black text-sm text-white/55"

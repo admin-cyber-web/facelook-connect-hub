@@ -1222,7 +1222,7 @@ function FrameModePage({ onBack, userProfile, userEmail }: { onBack: () => void;
       {
         id: "flicks-frame",
         title: "Flicks Frame",
-        content: "Zarooratmand ki madad karein!",
+        content: "Help someone in need!",
         author: "Flicks Frame",
         share_url: "https://flicksindia.online",
       },
@@ -1232,11 +1232,11 @@ function FrameModePage({ onBack, userProfile, userEmail }: { onBack: () => void;
 
   const handleShareRequest = (req: FrameRequest, anchor: HTMLElement) => {
     const shareUrl = `${window.location.origin}/?frame=${encodeURIComponent(req.request_code)}`;
-    requestShareModal(
+requestShareModal(
       {
         id: `frame-${req.id}`,
         title: `Help ${req.needy_name} — Flicks Frame`,
-        content: `🙏 Madad Karen! — Flicks Frame\nZarooratmand: ${req.needy_name}\nZaroorat: ${req.category}\nTarget Amount: ₹${req.target_amount}\nAddress: ${req.address}\nRequest Code: #${req.request_code}`,
+        content: `🙏 Help Needed! — Flicks Frame\nBeneficiary: ${req.needy_name}\nNeed: ${req.category}\nTarget Amount: ₹${req.target_amount}\nAddress: ${req.address}\nRequest Code: #${req.request_code}`,
         media_url: req.needy_photo_url || req.imageUrl || req.image_url || req.image_urls?.[0] || undefined,
         image_url: req.imageUrl || req.image_url,
         image_urls: req.image_urls,
@@ -1248,8 +1248,8 @@ function FrameModePage({ onBack, userProfile, userEmail }: { onBack: () => void;
     );
   };
 
-  const handleDeleteRequest = async (reqId: string) => {
-    const confirmed = window.confirm("Kya aap sach mein is request ko delete karna chahte hain? Ye action undo nahi hoga.");
+const handleDeleteRequest = async (reqId: string) => {
+    const confirmed = window.confirm("Are you sure you want to delete this request? This action cannot be undone.");
     if (!confirmed) return;
     const { error } = await supabase.from("frame_requests").delete().eq("id", reqId);
     if (!error) {
@@ -1327,17 +1327,16 @@ function FrameModePage({ onBack, userProfile, userEmail }: { onBack: () => void;
                   </div>
                 </div>
               </div>
-
-              <div className="px-4 py-4 space-y-4">
+<div className="px-4 py-4 space-y-4">
                 <div>
-                  <p className="text-xs font-black text-gray-700 mb-2">Zarooratmand ki Photo</p>
+                  <p className="text-xs font-black text-gray-700 mb-2">Beneficiary's Photo</p>
                   <label className="flex flex-col items-center justify-center w-full h-32 rounded-2xl border-2 border-dashed border-amber-300 bg-amber-50 cursor-pointer overflow-hidden">
                     {photoPreview ? (
                       <img src={photoPreview} loading="lazy" className="w-full h-full object-cover"  decoding="async"/>
                     ) : (
                       <div className="flex flex-col items-center gap-2 text-amber-500">
                         <Camera size={28} />
-                        <p className="text-xs font-bold">Photo lein ya choose karein</p>
+                        <p className="text-xs font-bold">Take or choose a photo</p>
                       </div>
                     )}
                     <input type="file" accept="image/*" className="hidden" onChange={handlePhotoChange} />
@@ -1345,9 +1344,9 @@ function FrameModePage({ onBack, userProfile, userEmail }: { onBack: () => void;
                 </div>
 
                 <div>
-                  <p className="text-xs font-black text-gray-700 mb-1.5">Zarooratmand ka Naam *</p>
+                  <p className="text-xs font-black text-gray-700 mb-1.5">Beneficiary's Name *</p>
                   <input value={formData.needy_name} onChange={e => fld("needy_name", e.target.value)}
-                    placeholder="Jaise: Ramesh Kumar" className="w-full bg-[#c4e8d4] border border-gray-200 rounded-xl px-4 py-3 text-sm font-semibold text-gray-900 outline-none focus:ring-2 focus:ring-amber-400/40" />
+                    placeholder="e.g., Ramesh Kumar" className="w-full bg-[#c4e8d4] border border-gray-200 rounded-xl px-4 py-3 text-sm font-semibold text-gray-900 outline-none focus:ring-2 focus:ring-amber-400/40" />
                 </div>
 
                 <div>
@@ -1365,7 +1364,7 @@ function FrameModePage({ onBack, userProfile, userEmail }: { onBack: () => void;
                     <p className="text-[10px] text-amber-700 font-black">
                       Item: ₹{FRAME_CATS[formData.category].itemPrice} + Delivery: ₹{FRAME_CATS[formData.category].delivery} = Total: ₹{FRAME_CATS[formData.category].target}
                     </p>
-                    <p className="text-[10px] text-amber-600 mt-0.5">Ad se +₹0.50 per watch</p>
+                    <p className="text-[10px] text-amber-600 mt-0.5">Ad revenue: +₹0.50 per view</p>
                   </div>
                 </div>
 
@@ -1383,17 +1382,17 @@ function FrameModePage({ onBack, userProfile, userEmail }: { onBack: () => void;
                     className="w-full bg-[#c4e8d4] border border-gray-200 rounded-xl px-4 py-3 text-sm font-semibold text-gray-900 outline-none focus:ring-2 focus:ring-amber-400/40" />
                 </div>
 
-                <div>
-                  <p className="text-xs font-black text-gray-700 mb-1.5">Zaroorat ka Karan (Optional)</p>
+<div>
+                  <p className="text-xs font-black text-gray-700 mb-1.5">Reason for Need (Optional)</p>
                   <textarea value={formData.description} onChange={e => fld("description", e.target.value)}
-                    placeholder="Thodi si aur baat..."
+                    placeholder="A bit more detail..."
                     rows={2} className="w-full bg-[#c4e8d4] border border-gray-200 rounded-xl px-4 py-3 text-sm font-semibold text-gray-900 outline-none focus:ring-2 focus:ring-amber-400/40 resize-none" />
                 </div>
 
                 <motion.button whileTap={{ scale: 0.97 }} onClick={handleSubmit} disabled={submitting || uploadingPhoto}
                   className="w-full py-4 rounded-2xl bg-gradient-to-r from-amber-500 to-yellow-500 text-black font-black text-sm flex items-center justify-center gap-2 disabled:opacity-60 shadow-lg"
                 >
-                  {submitting ? <><Loader2 size={16} className="animate-spin" /> Submit ho raha hai...</> : "Submit Help Request ✅"}
+                  {submitting ? <><Loader2 size={16} className="animate-spin" /> Submitting...</> : "Submit Help Request ✅"}
                 </motion.button>
               </div>
             </motion.div>
@@ -1402,7 +1401,7 @@ function FrameModePage({ onBack, userProfile, userEmail }: { onBack: () => void;
       </AnimatePresence>
 
       {/* ── Success Popup ──────────────────────────────────────────────────── */}
-      <AnimatePresence>
+<AnimatePresence>
         {showSuccess && (
           <>
             <motion.div key="sucbg" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
@@ -1412,19 +1411,19 @@ function FrameModePage({ onBack, userProfile, userEmail }: { onBack: () => void;
             >
               <div className="bg-[#d4f0e2] rounded-3xl p-6 w-full max-w-sm text-center border-2 border-amber-300 shadow-2xl">
                 <div className="text-5xl mb-3">✅</div>
-                <p className="text-lg font-black text-amber-900 mb-2">Request Submit Ho Gayi!</p>
+                <p className="text-lg font-black text-amber-900 mb-2">Request Submitted!</p>
                 <p className="text-sm text-gray-600 leading-relaxed mb-4">
-                  हमें भरोसा है कि आपकी यह कोशिश किसी की ज़िंदगी बदल देगी।<br/>
-                  <span className="text-amber-700 font-bold">Flicks Frame Team</span> jald hi verify karegi.
+                  We believe your effort can change someone's life.<br/>
+                  <span className="text-amber-700 font-bold">Flicks Frame Team</span> will verify it soon.
                 </p>
                 <div className="bg-amber-50 border-2 border-amber-300 rounded-2xl py-3 px-4 mb-4">
-                  <p className="text-[10px] text-amber-600 font-black uppercase tracking-widest">Aapka Request Code</p>
+                  <p className="text-[10px] text-amber-600 font-black uppercase tracking-widest">Your Request Code</p>
                   <p className="text-3xl font-black text-amber-700 tracking-widest mt-1">{successCode}</p>
-                  <p className="text-[10px] text-gray-500 mt-1">Ye code sambhal ke rakhen — tracking ke liye</p>
+                  <p className="text-[10px] text-gray-500 mt-1">Save this code — needed for tracking</p>
                 </div>
                 <button onClick={() => setShowSuccess(false)}
                   className="w-full py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-yellow-500 text-black font-black text-sm">
-                  Theek Hai, Shukriya! 🙏
+                  Got It, Thanks! 🙏
                 </button>
               </div>
             </motion.div>
@@ -1442,13 +1441,13 @@ function FrameModePage({ onBack, userProfile, userEmail }: { onBack: () => void;
               transition={{ type: "spring", stiffness: 300, damping: 28 }}
               className="fixed bottom-0 left-0 w-full z-[71] bg-[#d4f0e2] rounded-t-3xl border-t-2 border-amber-200 px-5 pt-5 pb-8"
             >
-              <div className="w-10 h-1 rounded-full bg-gray-300 mx-auto mb-4" />
+<div className="w-10 h-1 rounded-full bg-gray-300 mx-auto mb-4" />
               <div className="text-center mb-5">
                 <p className="text-3xl mb-2">❤️</p>
-                <p className="font-black text-gray-900 text-base leading-snug">आपका एक छोटा सा प्रयास</p>
+                <p className="font-black text-gray-900 text-base leading-snug">Your small effort</p>
                 <p className="text-sm text-gray-500 mt-1 leading-relaxed">
-                  किसी की ज़िंदगी बदल सकता है।<br/>
-                  <span className="font-bold text-amber-700">Ad dekh kar help karein</span> — isse zarooratmand ko madad milegi.
+                  can change someone's life.<br/>
+                  <span className="font-bold text-amber-700">Watch an ad to help</span> — it supports someone in need.
                 </p>
               </div>
               {adWatching === helpPopup ? (
@@ -1477,7 +1476,7 @@ function FrameModePage({ onBack, userProfile, userEmail }: { onBack: () => void;
         )}
       </AnimatePresence>
 
-      {/* ── Phone Popup ───────────────────────────────────────────────────── */}
+{/* ── Phone Popup ───────────────────────────────────────────────────── */}
       <AnimatePresence>
         {showPhonePopup && (
           <>
@@ -1487,7 +1486,7 @@ function FrameModePage({ onBack, userProfile, userEmail }: { onBack: () => void;
               className="fixed bottom-24 right-4 z-[81] bg-[#d4f0e2] rounded-3xl border-2 border-amber-300 shadow-2xl p-5 w-72"
             >
               <p className="text-[10px] font-black text-amber-600 uppercase tracking-widest mb-1">Direct Help / Status</p>
-              <p className="text-xs text-gray-500 mb-3">Call ya WhatsApp karein:</p>
+              <p className="text-xs text-gray-500 mb-3">Call or WhatsApp:</p>
               <div className="bg-gradient-to-r from-amber-50 to-yellow-50 border-2 border-amber-300 rounded-2xl px-4 py-3 text-center mb-3">
                 <p className="text-xl font-black text-amber-800 tracking-widest">7-08-08-09-9-08</p>
               </div>
@@ -1503,14 +1502,14 @@ function FrameModePage({ onBack, userProfile, userEmail }: { onBack: () => void;
       {/* ── Centred content wrapper (laptop: max-width + auto margins) ──── */}
       <div className="w-full max-w-6xl mx-auto">
 
-      {/* ── Admin Spotlight Mission ───────────────────────────────────────── */}
+{/* ── Admin Spotlight Mission ───────────────────────────────────────── */}
       {isAdmin && (
         <div className="mx-4 mt-4 mb-2 bg-gradient-to-r from-yellow-50 to-amber-50 border-2 border-yellow-400 rounded-3xl p-4 shadow-sm">
           <div className="flex items-center gap-2 mb-3">
             <Star size={16} className="text-yellow-500 fill-yellow-400" />
             <p className="text-xs font-black text-yellow-800 uppercase tracking-widest">Spotlight Mission — Admin Panel</p>
           </div>
-          <p className="text-[10px] text-yellow-700 mb-3">Kisi bhi request ko Priority mark karein — wo 'Current' tab mein aayegi.</p>
+          <p className="text-[10px] text-yellow-700 mb-3">Mark any request as Priority — it will appear in the 'Current' tab.</p>
           <div className="space-y-2 max-h-48 overflow-y-auto">
             {requests.filter(r => r.status === "active").slice(0, 6).map(req => {
               const cat = FRAME_CATS[req.category as FrameCategory] || FRAME_CATS.Food;
@@ -1535,7 +1534,7 @@ function FrameModePage({ onBack, userProfile, userEmail }: { onBack: () => void;
               );
             })}
             {requests.filter(r => r.status === "active").length === 0 && (
-              <p className="text-[10px] text-gray-400 text-center py-2">Koi active request nahi hai</p>
+              <p className="text-[10px] text-gray-400 text-center py-2">No active requests</p>
             )}
           </div>
         </div>
@@ -1581,7 +1580,7 @@ function FrameModePage({ onBack, userProfile, userEmail }: { onBack: () => void;
         <div className="flex flex-col items-center justify-center py-12 px-6 text-center">
           <p className="text-5xl mb-4">{activeTab === "success" ? "🎉" : "🙏"}</p>
           <p className="font-black text-gray-600 text-base">
-            {activeTab === "current" ? "Aaj koi priority request nahi" : activeTab === "success" ? "Abhi tak koi goal complete nahi" : "Koi active request nahi"}
+{activeTab === "current" ? "No priority requests today" : activeTab === "success" ? "No goals completed yet" : "No active requests"}
           </p>
           {activeTab === "pending" && (
             <button onClick={() => setShowForm(true)}
@@ -2167,7 +2166,7 @@ const PersonalInfoView = React.memo(({
       window.dispatchEvent(new CustomEvent("flicks-avatar-updated", { detail: { url: publicUrl } }));
     } catch (err: any) {
       console.error("[DP Upload] error:", err);
-      alert("Photo upload nahi ho saki. Dobara try karo.");
+alert("Photo upload failed. Please try again.");
       setAvatarPreview(currentAvatarUrl);
     } finally {
       setIsUploadingAvatar(false);
@@ -4377,7 +4376,7 @@ const PersonalizationView = React.memo(({
               <div className="px-4 pb-2 flex items-center justify-between">
                 <div>
                   <p className="text-sm font-black text-white">FLICKS FUN CALL</p>
-                  <p className="text-[10px] text-violet-400">Stranger se live video call karo</p>
+<p className="text-[10px] text-violet-400">Live video call with strangers</p>
                 </div>
                 <button
                   onClick={() => setIsVideoCallOpen(false)}
@@ -5193,7 +5192,7 @@ const PersonalizationView = React.memo(({
                   <div className="flex items-center justify-between mb-3">
                     <div className="flex items-center gap-2">
                       <Handshake size={14} className="text-amber-400" />
-                      <p className="text-xs font-black text-white/80 uppercase tracking-widest">My Frame Requests</p>
+<p className="text-xs font-black text-white/80 uppercase tracking-widest">My Frame Requests</p>
                     </div>
                     <div className="flex items-center gap-1.5">
                       <span className="w-2 h-2 rounded-full bg-green-400 animate-pulse" />
@@ -5204,7 +5203,7 @@ const PersonalizationView = React.memo(({
                   {myFrameRequests.length === 0 ? (
                     <div className="flex flex-col items-center justify-center py-6 text-center gap-2">
                       <p className="text-2xl">🙏</p>
-                      <p className="text-xs font-black text-white/30">Koi request nahi abhi tak</p>
+                      <p className="text-xs font-black text-white/30">No requests yet</p>
                       <button
                         onClick={() => setIsFrameMode(true)}
                         className="mt-1 px-4 py-2 rounded-xl bg-amber-500/20 border border-amber-500/30 text-amber-400 text-xs font-black"

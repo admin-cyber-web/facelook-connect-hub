@@ -5,10 +5,10 @@ import { toast } from "sonner";
  * Central permission handling for camera / microphone / location /
  * notifications.
  *
- * Native shell (Capacitor WebView) me Android runtime prompts Capacitor ke
- * BridgeWebChromeClient se aate hain (camera, mic aur file chooser ke liye),
- * isliye yahan JS sirf friendly messages deta hai jab permission denied ho
- * ya device resource available na ho — silent failure ke bajaye.
+* Native shell (Capacitor WebView) receives Android runtime prompts from Capacitor's
+ * BridgeWebChromeClient (for camera, mic, and file chooser),
+ * so JS only provides friendly messages when permission is denied
+ * or device resource isn't available — instead of silent failure.
  */
 
 export const isNativeApp = (): boolean =>
@@ -16,7 +16,7 @@ export const isNativeApp = (): boolean =>
 
 const NOTICE_PREFIX = "flicks:permission-notice:";
 
-/** Ek hi message session me sirf ek baar dikhao. */
+/** Show each message only once per session. */
 export function notifyPermissionOnce(id: string, message: string): void {
   if (typeof window === "undefined") return;
   const key = `${NOTICE_PREFIX}${id}`;
@@ -24,7 +24,7 @@ export function notifyPermissionOnce(id: string, message: string): void {
     if (sessionStorage.getItem(key) === "1") return;
     sessionStorage.setItem(key, "1");
   } catch {
-    // Private mode / storage blocked: toast phir bhi dikhao.
+    // Private mode / storage blocked: toast still shows.
   }
   toast.info(message, { id: `permission-${id}` });
 }
@@ -34,10 +34,10 @@ type MediaKind = "camera" | "microphone" | "camera+microphone";
 const KIND_LABEL: Record<MediaKind, string> = {
   camera: "Camera",
   microphone: "Microphone",
-  "camera+microphone": "Camera aur microphone",
+  "camera+microphone": "Camera and microphone",
 };
 
-/** Browser error ko user-friendly Hinglish message me badlo. */
+/** Convert browser error to user-friendly message. */
 export function describeMediaError(error: unknown, kind: MediaKind = "camera"): string {
   const name = (error as { name?: string } | null)?.name ?? "";
   const label = KIND_LABEL[kind];
@@ -46,22 +46,22 @@ export function describeMediaError(error: unknown, kind: MediaKind = "camera"): 
     case "NotAllowedError":
     case "PermissionDeniedError":
     case "SecurityError":
-      return `${label} permission band hai. Phone/Browser Settings → Flicks → Permissions me allow karein, phir retry karein.`;
+      return `${label} permission denied. Go to Phone/Browser Settings → Flicks → Permissions to allow, then retry.`;
     case "NotFoundError":
     case "DevicesNotFoundError":
-      return `Is device par ${label.toLowerCase()} nahi mila.`;
+      return `No ${label.toLowerCase()} found on this device.`;
     case "NotReadableError":
     case "TrackStartError":
-      return `${label} abhi kisi aur app ne use kar liya hai. Baaki apps band karke dobara try karein.`;
+      return `${label} is currently being used by another app. Close other apps and try again.`;
     case "OverconstrainedError":
-      return `Is device par is setting ke saath ${label.toLowerCase()} available nahi hai.`;
+      return `${label.toLowerCase()} not available on this device with this setting.`;
     case "NotSupportedError":
-      return `Is device/browser me ${label.toLowerCase()} support nahi hai.`;
+      return `${label.toLowerCase()} not supported on this device/browser.`;
     default: {
       const message = (error as { message?: string } | null)?.message;
       return message && message.trim()
         ? message
-        : `${label} start nahi ho paya. Permissions check karke dobara try karein.`;
+        : `Failed to start ${label}. Check permissions and try again.`;
     }
   }
 }
@@ -73,9 +73,9 @@ export type UserMediaResult = {
 };
 
 /**
- * `getUserMedia` wrapper: missing API, denied permission aur busy device par
- * crash ke bajaye `{ stream: null, message }` return karta hai.
- * `notify: true` (default) par ek toast bhi dikhta hai.
+ * `getUserMedia` wrapper: on missing API, denied permission, or busy device,
+ * return `{ stream: null, message }` instead of crashing.
+ * `notify: true` (default) also shows a toast.
  */
 export async function requestUserMedia(
   constraints: MediaStreamConstraints,
@@ -85,7 +85,7 @@ export async function requestUserMedia(
   const { notify = true } = options;
 
   if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
-    const message = `Is device/browser me ${KIND_LABEL[kind].toLowerCase()} support nahi hai.`;
+    const message = `${KIND_LABEL[kind].toLowerCase()} not supported on this device/browser.`;
     if (notify) toast.error(message);
     return { stream: null, message };
   }
@@ -100,22 +100,22 @@ export async function requestUserMedia(
   }
 }
 
-/** Geolocation denied/unavailable par ek hi baar friendly notice. */
+/** Show a friendly notice once when geolocation is denied/unavailable. */
 export function notifyLocationDeniedOnce(error?: GeolocationPositionError): void {
   if (error && error.code !== error.PERMISSION_DENIED) {
     notifyPermissionOnce(
       "location-unavailable",
-      "Location nahi mil payi. GPS on karke dobara try karein.",
+      "Unable to get location. Enable GPS and try again.",
     );
     return;
   }
   notifyPermissionOnce(
     "location-denied",
-    "Location permission band hai. Phone Settings → Flicks → Location me allow karein.",
+    "Location permission denied. Go to Phone Settings → Flicks → Location and allow.",
   );
 }
 
-/** `getCurrentPosition` ka promise version, permission-aware. */
+/** Promise version of `getCurrentPosition` with permission awareness. */
 export function getCurrentPositionSafe(
   options: PositionOptions = {},
   opts: { notifyOnDenied?: boolean } = {},
@@ -135,10 +135,10 @@ export function getCurrentPositionSafe(
   });
 }
 
-/** Push/notification permission request ka friendly failure. */
+/** Show a friendly notice once when push notifications are denied. */
 export function notifyNotificationsDeniedOnce(): void {
   notifyPermissionOnce(
     "notifications",
-    "Notifications band hain. Phone/Browser Settings me Flicks ke notifications allow karein.",
+    "Notifications disabled. Go to Phone/Browser Settings → Flicks and enable notifications.",
   );
 }

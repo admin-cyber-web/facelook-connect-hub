@@ -4292,7 +4292,7 @@ toast.success("You have left the Circle. 👋");
                 className="w-full max-w-lg bg-[#d4f0e2] rounded-t-3xl p-5 pb-10"
                 onClick={e => e.stopPropagation()}>
                 <div className="flex items-center justify-between mb-4">
-                  <h3 className="font-black text-gray-800 text-base flex items-center gap-2"><Pencil size={16} className="text-blue-600" /> Post Edit Karo</h3>
+<h3 className="font-black text-gray-800 text-base flex items-center gap-2"><Pencil size={16} className="text-blue-600" /> Edit Post</h3>
                   <button onClick={() => setEditingPost(null)} className="p-1.5 rounded-full bg-gray-100"><X size={18} className="text-gray-500" /></button>
                 </div>
                 <textarea value={editPostText} onChange={e => setEditPostText(e.target.value)} rows={4}
@@ -4326,8 +4326,8 @@ toast.success("You have left the Circle. 👋");
                 <div className="w-12 h-12 rounded-2xl bg-red-100 flex items-center justify-center mx-auto mb-4">
                   <Trash2 size={22} className="text-red-500" />
                 </div>
-                <p className="text-gray-900 font-black text-center text-base mb-1">Post Delete Karo?</p>
-                <p className="text-gray-400 text-center text-[12px] mb-5">Yeh post hamesha ke liye delete ho jayegi.</p>
+<p className="text-gray-900 font-black text-center text-base mb-1">Delete this post?</p>
+                <p className="text-gray-400 text-center text-[12px] mb-5">This post will be permanently deleted.</p>
                 <div className="flex gap-2">
                   <button type="button" disabled={deleteGroupPostSaving} onClick={(event) => {
                     event.preventDefault();
@@ -4358,7 +4358,7 @@ toast.success("You have left the Circle. 👋");
                 className="w-full max-w-lg bg-[#d4f0e2] rounded-t-3xl p-6 pb-10"
                 onClick={e => e.stopPropagation()}>
                 <div className="flex items-center justify-between mb-5">
-                  <h3 className="text-gray-900 font-black text-lg flex items-center gap-2"><Pencil size={18} className="text-blue-600" /> Circle Edit Karo</h3>
+<h3 className="text-gray-900 font-black text-lg flex items-center gap-2"><Pencil size={18} className="text-blue-600" /> Edit Circle</h3>
                   <button onClick={() => setShowEditGroup(false)} className="p-1.5 rounded-full bg-gray-100"><X size={18} className="text-gray-500" /></button>
                 </div>
 
@@ -4382,8 +4382,8 @@ toast.success("You have left the Circle. 👋");
                   className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2.5 text-sm text-gray-800 outline-none mb-4 focus:ring-2 focus:ring-blue-400/30" />
 
                 <label className="block text-[11px] font-black text-gray-500 uppercase tracking-wide mb-1.5">Description</label>
-                <textarea value={editGroupForm.description} onChange={e => setEditGroupForm(p => ({ ...p, description: e.target.value }))}
-                  placeholder="Circle ke baare mein batao..." rows={3}
+<textarea value={editGroupForm.description} onChange={e => setEditGroupForm(p => ({ ...p, description: e.target.value }))}
+                  placeholder="Tell us about this circle..." rows={3}
                   className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2.5 text-sm text-gray-800 outline-none resize-none mb-5 focus:ring-2 focus:ring-blue-400/30" />
 
                 <button onClick={saveEditGroup} disabled={editGroupSaving || !editGroupForm.name.trim()}
@@ -4407,8 +4407,8 @@ toast.success("You have left the Circle. 👋");
                 <div className="w-12 h-12 rounded-2xl bg-red-100 flex items-center justify-center mx-auto mb-4">
                   <Trash2 size={22} className="text-red-500" />
                 </div>
-                <p className="text-gray-900 font-black text-center text-base mb-1">Circle Delete Karo?</p>
-                <p className="text-gray-400 text-center text-[12px] mb-5">Yeh circle, iske posts, aur saare messages hamesha ke liye delete ho jayenge.</p>
+<p className="text-gray-900 font-black text-center text-base mb-1">Delete this circle?</p>
+                <p className="text-gray-400 text-center text-[12px] mb-5">This circle, its posts, and all messages will be permanently deleted.</p>
                 <div className="flex gap-2">
                   <button onClick={() => setConfirmDeleteGroup(false)} className="flex-1 py-3 rounded-2xl bg-gray-100 text-gray-600 font-black text-sm">Cancel</button>
                   <button onClick={deleteGroup} disabled={deletingGroup}

@@ -25,7 +25,7 @@ export default function SurveyEngine({ survey }) {
   const handleVote = (optionId) => {
     setVoted(true);
     toast.success("Vote recorded!");
-    // Yahan Supabase API call aayegi update karne ke liye
+// Supabase API call will go here to update vote
   };
 
   const postComment = (parentId = null) => {

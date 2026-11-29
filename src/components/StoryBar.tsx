@@ -268,7 +268,7 @@ const StoryCommentSheet = ({
               <Loader2 size={20} className="animate-spin text-white/40" />
             </div>
           ) : comments.length === 0 ? (
-            <p className="text-white/35 text-sm text-center py-8 font-medium">Pehla comment karo! 🌟</p>
+<p className="text-white/35 text-sm text-center py-8 font-medium">Be the first to comment! 🌟</p>
           ) : (
             <>
             {hasOlder && (
@@ -320,7 +320,7 @@ const StoryCommentSheet = ({
               </motion.button>
             </>
           ) : (
-            <p className="text-white/40 text-sm text-center flex-1 py-1">Comment karne ke liye login karo</p>
+<p className="text-white/40 text-sm text-center flex-1 py-1">Log in to comment</p>
           )}
         </div>
       </motion.div>

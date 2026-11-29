@@ -3,19 +3,19 @@ import { lazy, type ComponentType, type LazyExoticComponent } from "react";
 /**
  * Stale-chunk / dynamic-import resilience.
  *
- * Deployment ke baad purane asset hashes 404 hote hain, isliye purane tab me
- * `import()` "error loading dynamically imported module" throw karta hai
+ * After deployment, old asset hashes return 404, so in old tabs
+ * `import()` throws "error loading dynamically imported module"
  * (Safari: "Importing a module script failed", Chrome: "Failed to fetch
- * dynamically imported module"). Yahan hum ek retry karte hain aur agar phir
- * bhi fail ho to cache-busted reload karte hain, taaki user ErrorBoundary
- * dead-end ki jagah fresh bundle par pahunch jaaye.
+ * dynamically imported module"). Here we retry once and if it still
+ * fails, we do a cache-busted reload so the user reaches a fresh bundle
+ * instead of an ErrorBoundary dead-end.
  */
 
 const CHUNK_ERROR_PATTERN =
   /error loading dynamically imported module|failed to fetch dynamically imported module|dynamically imported module|importing a module script failed|chunkloaderror|loading (?:css )?chunk [\w.-]+ failed/i;
 
 const RETRY_DELAY_MS = 400;
-// Ek hi stale bundle ke liye baar-baar reload na ho (reload loop guard).
+// Prevent repeated reloads for the same stale bundle (reload loop guard).
 const RELOAD_GUARD_MS = 15_000;
 const RELOAD_MARKER = "flicks:chunk-reload-at";
 const RELOAD_PARAM = "chunk-reload";
@@ -39,7 +39,7 @@ const sleep = (ms: number) =>
     setTimeout(resolve, ms);
   });
 
-/** `null` = sessionStorage unavailable, reload attempts band rakho. */
+/** `null` = sessionStorage unavailable, disable reload attempts. */
 const readReloadStamp = (): number | null => {
   try {
     const raw = sessionStorage.getItem(RELOAD_MARKER);
@@ -50,9 +50,9 @@ const readReloadStamp = (): number | null => {
 };
 
 /**
- * Reload the app with a cache-busting query param so the browser/CDN purana
- * HTML + assets serve na kare. Returns false when a reload is not safe
- * (already tried recently) — caller ko phir error throw karna chahiye.
+ * Reload the app with a cache-busting query param so the browser/CDN don't serve
+ * stale HTML + assets. Returns false when a reload is not safe
+ * (already tried recently) — caller should then throw error.
  */
 const reloadWithCacheBust = (): boolean => {
   const lastReloadAt = readReloadStamp();
@@ -101,8 +101,8 @@ export async function loadWithRetry<T>(
       console.warn(
         `[lazyWithRetry] "${label}" still failing — cache-busted reload started.`,
       );
-      // Reload in progress: pending promise rakho taaki Suspense fallback
-      // dikhta rahe aur ErrorBoundary flash/crash na ho.
+// Reload in progress: keep pending promise so Suspense fallback
+      // stays visible and ErrorBoundary doesn't flash/crash.
       return new Promise<T>(() => {
         /* resolved by the reload */
       });
@@ -121,8 +121,8 @@ export function lazyWithRetry<T extends ComponentType<any>>(
 }
 
 /**
- * Vite `vite:preloadError` safety net: jab ek chunk ke dependencies
- * (modulepreload) load fail hote hain to default behaviour uncaught error hai.
+ * Vite `vite:preloadError` safety net: when a chunk's dependencies
+ * (modulepreload) fail to load, the default behaviour is an uncaught error.
  */
 export function installChunkReloadHandler(): () => void {
   if (typeof window === "undefined") return () => {};

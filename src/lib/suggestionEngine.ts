@@ -171,7 +171,7 @@ function generateOfflineSuggestions(p: SuggestionPayload): SuggestionSet {
   const base = p.text.trim() || "Flicks India";
   const locPrefix = loc ? `${loc} vibes — ` : "";
 
-  const captions: Record<string, string[]> = {
+const captions: Record<string, string[]> = {
     en: [
       `${locPrefix}${base} ✨🔥`,
       `Just dropped this on Flicks India 👆🏽`,
@@ -181,17 +181,17 @@ function generateOfflineSuggestions(p: SuggestionPayload): SuggestionSet {
     ],
     hi: [
       `${locPrefix}${base} ✨ 🔥`,
-      `Flicks India pe abhi daala 👆🏽`,
-      `Ye pal itna khaas hai ki sirf apne liye nahi 📸`,
-      `${locPrefix}zindagi jeene ka asli mazaa 🌟`,
-      `Ye vibe alag hai 🔥 Aapko kaisa laga?`,
+      `Just shared on Flicks India 👆🏽`,
+      `This moment is too special to keep to myself 📸`,
+      `${locPrefix}living life to the fullest 🌟`,
+      `This vibe is different 🔥 What do you think?`,
     ],
     hinglish: [
       `${locPrefix}${base} ✨ 🔥`,
-      `Abhi Flicks India pe drop kiya 👆🏽`,
-      `Moment itna khaas hai, sirf apne liye nahi rakh sakta 📸`,
-      `${locPrefix}best life ji raha hun 🌟`,
-      `Ye energy next level hai 🔥 Aap bhi feel kar rahe ho?`,
+      `Just dropped on Flicks India 👆🏽`,
+      `Moment is too special, can't keep it to myself 📸`,
+      `${locPrefix}living my best life 🌟`,
+      `This energy is next level 🔥 You feeling it too?`,
     ],
   };
 
@@ -210,9 +210,9 @@ function generateOfflineSuggestions(p: SuggestionPayload): SuggestionSet {
     Attitude: ["#flicksindia", "#attitude", "#boss", "#king", "#queen", "#legend", "#swag", "#royal", "#badass", "#rule", "#power", "#unstoppable"],
   };
 
-  const hooks: Record<string, string[]> = {
+const hooks: Record<string, string[]> = {
     en: ["What are your thoughts? 👇", "Share your perspective in the comments. 💬", "Tag someone who may find this useful. 👆"],
-    hi: ["आपके विचार क्या हैं? 👇", "कृपया टिप्पणियों में अपना दृष्टिकोण साझा करें। 💬", "इसे उपयोगी समझने वाले व्यक्ति को टैग करें। 👆"],
+    hi: ["What are your thoughts? 👇", "Share your perspective in the comments. 💬", "Tag someone who may find this useful. 👆"],
     hinglish: ["What are your thoughts? 👇", "Share your perspective in the comments. 💬", "Tag someone who may find this useful. 👆"],
   };
 
@@ -222,15 +222,15 @@ function generateOfflineSuggestions(p: SuggestionPayload): SuggestionSet {
       `Here's the thing about ${base}: you either get it, or you're missing out 🔥`,
       `Not to be dramatic, but ${base} just changed the whole vibe 💀`,
     ],
-    hi: [
-      `${locPrefix}${base} — aur sach mein? Ye sab kuch de raha hai jo chahiye tha ✨`,
-      `${base} ke baare mein ek baat samajh lo: ya toh aap samajhoge, ya kuch miss kar doge 🔥`,
-      `Dramatic nahi bol raha, par ${base} ne poora vibe badal diya 💀`,
+hi: [
+      `${locPrefix}${base} — and honestly? It's giving everything ✨`,
+      `Here's the thing about ${base}: you either get it, or you're missing out 🔥`,
+      `Not to be dramatic, but ${base} just changed the whole vibe 💀`,
     ],
     hinglish: [
-      `${locPrefix}${base} — aur sach mein? Ye sab kuch de raha hai jo chahiye tha ✨`,
-      `${base} ke baare mein ek baat: ya toh samajhoge, ya miss kar doge 🔥`,
-      `Dramatic nahi bol raha, par ${base} ne vibe hi badal diya 💀`,
+      `${locPrefix}${base} — and honestly? It's giving everything ✨`,
+      `Here's the thing about ${base}: you either get it, or you're missing out 🔥`,
+      `Not to be dramatic, but ${base} just changed the whole vibe 💀`,
     ],
   };
 

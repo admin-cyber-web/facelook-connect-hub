@@ -363,7 +363,7 @@ const mappedReports: ReportRow[] = rawReports.map((r) => {
   const sendWelcome = async (u: UserRow) => {
     setWelcomingId(u.id);
     const msg =
-      "Welcome to Flicks India! 🇮🇳 Khul kar share karein apni kahani.";
+      "Welcome to Flicks! Share your story freely.";
     const { error } = await supabase.from("notifications").insert({
       notifier_id: u.id,
       actor_id: currentUserId,

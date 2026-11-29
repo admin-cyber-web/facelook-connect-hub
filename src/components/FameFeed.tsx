@@ -849,29 +849,29 @@ const PostCaption = memo(({ content }: { content: string }) => {
   );
 });
 
-// â”€â”€ Static Demo Hindi Circles (forceful inject — always show) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-const DEMO_HINDI_CIRCLES = [
+// â”€â”€ Static Demo Circles (forceful inject — always show) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+const DEMO_CIRCLES = [
   {
-    id: "demo-yaaden",
-    name: "Yaaden",
+    id: "demo-memories",
+    name: "Memories",
     created_by_name: "Rahul Sharma",
     cover_url:
       "https://images.unsplash.com/photo-1516035069371-29a1b244cc32?w=400&q=80",
     member_count: 1284,
-    description: "Purani yaadein, naye andaaz mein",
+    description: "Old memories, new vibes",
   },
   {
-    id: "demo-tum-bin",
-    name: "Tum Bin",
+    id: "demo-without-you",
+    name: "Without You",
     created_by_name: "Anjali Singh",
     cover_url:
       "https://images.unsplash.com/photo-1534447677768-be436bb09401?w=400&q=80",
     member_count: 2341,
-    description: "Ishq ki barishon mein bheeg jao",
+    description: "Get drenched in the rain of love",
   },
   {
-    id: "demo-apna-circle",
-    name: "Apna Circle",
+    id: "demo-my-circle",
+    name: "My Circle",
     created_by_name: "Amit Patel",
     cover_url:
       "https://images.unsplash.com/photo-1529156069898-49953e39b3ac?w=400&q=80",
@@ -879,31 +879,31 @@ const DEMO_HINDI_CIRCLES = [
     description: "A space for friendship, laughter, and shared moments.",
   },
   {
-    id: "demo-barsaate",
-    name: "Barsaate",
+    id: "demo-monsoon",
+    name: "Monsoon",
     created_by_name: "Priya Verma",
     cover_url:
       "https://images.unsplash.com/photo-1501691223387-dd0500403074?w=400&q=80",
     member_count: 876,
-    description: "Baarish ke mausam ki baatein",
+    description: "Conversations of the rainy season",
   },
   {
-    id: "demo-aawaz",
-    name: "Aawaz",
+    id: "demo-voice",
+    name: "Voice",
     created_by_name: "Vikram Malhotra",
     cover_url:
       "https://images.unsplash.com/photo-1493225457124-a3eb161ffa5f?w=400&q=80",
     member_count: 4567,
-    description: "Sangeet ki duniya, apni aawaz",
+    description: "World of music, your own voice",
   },
   {
-    id: "demo-hasi",
-    name: "Hasi ka Khajana",
+    id: "demo-laughter",
+    name: "Laughter Vault",
     created_by_name: "Sneha Kapoor",
     cover_url:
       "https://images.unsplash.com/photo-1527224857830-43a7acc85260?w=400&q=80",
     member_count: 5890,
-    description: "Roz ek naya thumka, roz naya joke",
+    description: "New moves, new jokes every day",
   },
   {
     id: "demo-timepass",
@@ -912,7 +912,7 @@ const DEMO_HINDI_CIRCLES = [
     cover_url:
       "https://images.unsplash.com/photo-1614294149010-950b698f72c0?w=400&q=80",
     member_count: 2198,
-    description: "Chill karo, hangout karo",
+    description: "Chill, hang out",
   },
 ];
 
@@ -926,7 +926,7 @@ const DemoCirclesRow = memo(({ onCircleClick }: { onCircleClick: () => void }) =
       Trending Circles
     </p>
     <div className="flex gap-3 overflow-x-auto px-4 pb-2 no-scrollbar">
-      {DEMO_HINDI_CIRCLES.map((circle) => (
+{DEMO_CIRCLES.map((circle) => (
         <motion.div
           key={circle.id}
           whileHover={{ scale: 1.04 }}
@@ -4223,16 +4223,16 @@ const HiddenPostsDrawer = ({
             <div className="flex items-center justify-center py-14">
               <Loader2 size={24} className="animate-spin text-pink-400" />
             </div>
-          ) : displayPosts.length === 0 ? (
+) : displayPosts.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16 gap-3">
               <div className="w-16 h-16 rounded-full bg-white/10 flex items-center justify-center">
                 <EyeOff size={28} className="text-white/20" />
               </div>
               <p className="text-white/40 font-semibold text-sm">
-                Koi hidden post nahi hai
+                No hidden posts
               </p>
               <p className="text-white/20 text-xs text-center leading-relaxed">
-                Jab koi post hide karoge,{"\n"}woh yahan dikhega
+                When you hide a post,{"\n"}it will appear here
               </p>
             </div>
           ) : (
@@ -6767,8 +6767,8 @@ const [editingFeedComment, setEditingFeedComment] = useState<{
       currentUserEmail?.split("@")[0] ||
       "Vibe User";
 
-    if (!currentUserId) {
-      toast.error("Pehle login karo.");
+if (!currentUserId) {
+      toast.error("Please log in first.");
       return;
     }
 
@@ -8568,8 +8568,8 @@ const [editingFeedComment, setEditingFeedComment] = useState<{
                               size={28}
                               className="mx-auto mb-1.5 opacity-40"
                             />
-                            <p className="text-[11px] font-black uppercase tracking-widest">
-                              Pehle comment karo!
+<p className="text-[11px] font-black uppercase tracking-widest">
+                              Comment first!
                             </p>
                           </div>
 ) : (
@@ -8861,7 +8861,7 @@ const [editingFeedComment, setEditingFeedComment] = useState<{
                   className="border-b border-white/5 px-4 py-6 text-center text-white/20 text-xs"
                   style={{ background: "rgba(15,5,20,0.9)" }}
                 >
-                  Yeh post load nahi ho saki
+This post couldn't be loaded
                 </div>
               }
             >
