@@ -77,6 +77,7 @@ import { isAdminEmail } from "@/lib/adminConfig";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { lazyWithRetry } from "@/lib/lazyWithRetry";
 import { useDataCache } from "@/context/DataCacheContext";
+import FlicksGuideModal from "@/components/FlicksGuideModal";
 import { useOnlineUsers } from "@/context/OnlineUsersContext";
 import { NavigationProvider } from "@/context/NavigationContext";
 import ActiveStatusAvatar from "@/components/ActiveStatusAvatar";
@@ -2604,6 +2605,7 @@ const Index = ({ session, initialAdminOpen, isGuest = false }: { session: Sessio
   const [resetSent, setResetSent] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [deleteSubmitted, setDeleteSubmitted] = useState(false);
+  const [showFlicksGuide, setShowFlicksGuide] = useState(false);
   const [accountStatus, setAccountStatus] = useState<string>("active");
   const [suspensionReason, setSuspensionReason] = useState<string>("");
   const [profileLoading, setProfileLoading] = useState(false);
@@ -4017,6 +4019,13 @@ const PersonalizationView = React.memo(({
               color="pink"
               onClick={() => setSettingsView("contact")}
             />
+            <SettingRow
+              icon={<BookOpen size={16} />}
+              title={t("Flicks Guide", "फ्लिक्स गाइड")}
+              desc={t("Complete app guide, shortcuts & shortcodes", "पूर्ण ऐप गाइड, शॉर्टकट और शॉर्टकोड")}
+              color="violet"
+              onClick={() => setShowFlicksGuide(true)}
+            />
           </AuroraSection>
 
           {/* ── 07 · Danger Zone ─────────────────── */}
@@ -4287,6 +4296,9 @@ const PersonalizationView = React.memo(({
               )}
             </motion.div>
           </motion.div>
+        )}
+        {showFlicksGuide && (
+          <FlicksGuideModal isOpen={showFlicksGuide} onClose={() => setShowFlicksGuide(false)} lang={lang} />
         )}
       </AnimatePresence>
 
