@@ -268,6 +268,11 @@ const NOTIF_META: Record<
     color: "bg-indigo-500/20 text-indigo-400",
     label: "replied to your comment.",
   },
+  comment_reply: {
+    icon: <Reply size={13} />,
+    color: "bg-fuchsia-500/20 text-fuchsia-300",
+    label: "replied to a comment on your post.",
+  },
   magnet_link: {
     icon: <Zap size={13} />,
     color: "bg-teal-500/20 text-teal-400",
@@ -397,12 +402,21 @@ function formatNotifAction(
   }
   if (type === "comment" || type === "reply") {
     const q = extractCommentQuote(content);
+    const base =
+      type === "reply"
+        ? "replied to your comment on a post"
+        : "commented on your post";
+    return { text: q ? `${base}:` : `${base}.`, quote: q };
+  }
+  if (type === "comment_reply") {
+    // Post-owner alert: the stored text names whose comment was replied to.
+    const target = (content || "")
+      .match(/replied to (.+?)'s comment/i)?.[1]
+      ?.trim();
     return {
-      text:
-        type === "reply"
-          ? "replied to your comment:"
-          : "commented on your post:",
-      quote: q,
+      text: target
+        ? `replied to ${target}'s comment on your post.`
+        : "replied to a comment on your post.",
     };
   }
   if (["share", "circle_share", "hook_share"].includes(type)) {
@@ -1767,8 +1781,8 @@ const Header = ({
   // Post-type notifications whose entity_id refers to a row in the `posts` table
   const fetchNotifications = useCallback(async () => {
     const POST_MEDIA_TYPES = new Set([
-      "like", "like_flick", "comment", "reply", "mention", "post_mention",
-      "post_pin", "new_post", "wall_post", "share", "hook_share",
+      "like", "like_flick", "comment", "reply", "comment_reply", "mention",
+      "post_mention", "post_pin", "new_post", "wall_post", "share", "hook_share",
     ]);
     if (!userId) return;
     const { data, error } = await supabase
@@ -2171,10 +2185,10 @@ const Header = ({
 const payload = parseNotificationPayload(n.content);
     // Infer entity_type from notification type when not set in DB (legacy notifications)
     const postLikeNotificationTypes = new Set([
-      "like", "like_flick", "comment", "reply", "mention", "post_mention",
-      "post_pin", "new_post", "wall_post", "share", "hook_share",
+      "like", "like_flick", "comment", "reply", "comment_reply", "mention",
+      "post_mention", "post_pin", "new_post", "wall_post", "share", "hook_share",
       "magnet_link", "magnet_accepted", "magnet", "post_reaction", "post_share",
-      "post_comment", "comment_reply", "post_like",
+      "post_comment", "post_like",
     ]);
     const inferredEntityType = postLikeNotificationTypes.has(n.type) ? "post" : "";
     const entityType = String(n.entity_type || payload.entity_type || payload.entityType || inferredEntityType || "")
@@ -2364,7 +2378,7 @@ const payload = parseNotificationPayload(n.content);
     const postTypes = [
       "like", "like_flick", "comment", "mention", "new_post", "wall_post",
       "magnet_link", "magnet_accepted", "magnet",
-      "share", "reply", "post_mention", "post_pin",
+      "share", "reply", "comment_reply", "post_mention", "post_pin",
       "comment_report",
       "report_resolved_safe", "report_resolved_removed", "report_post_removed",
       "report_resolved_cleaned", "report_post_cleaned",

@@ -85,6 +85,7 @@ import {
   Share2,
   MoreVertical,
   ChevronLeft,
+  CornerDownRight,
   Loader2,
   Trash2,
   EyeOff,
@@ -2307,6 +2308,56 @@ const handleFameFeedVisibilityChange = () => {
   }
   scheduleCenteredFameFeedReelSync();
 };
+// Legacy replies were often typed as "@Name message" with no parent metadata.
+// Resolve the semantic reply target so the UI can show "A replied to B" without
+// repeating the @mention inside the comment body.
+const escapeReplyRegExp = (value: string) =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const resolveReplyContext = (
+  comment: any,
+  parentComment?: any,
+): { targetName: string; body: string } | null => {
+  const raw = typeof comment?.content === "string" ? comment.content.trim() : "";
+  const storedTarget =
+    parentComment?.author ||
+    comment?.replyToUser ||
+    comment?.reply_to_user ||
+    comment?.replyToName ||
+    comment?.reply_to_name ||
+    "";
+  const targetName = String(storedTarget || "").trim();
+
+  // Not a reply and no stored reply metadata.
+  if (!comment?.parent_id && !comment?.replyToUser && !comment?.reply_to_user) {
+    return null;
+  }
+
+  // Strip a legacy "@Parent Name" prefix so the name is not rendered twice.
+  if (targetName && raw.startsWith("@")) {
+    const mention = new RegExp(
+      `^@${escapeReplyRegExp(targetName)}(?=\\s|$|[:,.!?-])`,
+      "i",
+    );
+    if (mention.test(raw)) {
+      return { targetName, body: raw.replace(mention, "").trimStart() };
+    }
+  }
+
+  // Orphaned legacy reply: recover the target from "@username" itself.
+  if (!targetName) {
+    const legacy = raw.match(/^@([\\w.\\-]{2,40})(?=\\s|$|[:,.!?-])/);
+    if (legacy) {
+      return {
+        targetName: legacy[1],
+        body: raw.slice(legacy[0].length).trimStart(),
+      };
+    }
+  }
+
+  return targetName ? { targetName, body: raw } : null;
+};
+
 const FeedReelComments = ({
   post,
   comments,
@@ -2348,12 +2399,25 @@ const FeedReelComments = ({
             <p className="text-xs font-bold text-pink-200">{comment.author || "User"}</p>
             <p className="mt-1 whitespace-pre-wrap break-words text-sm text-white/85">{comment.content}</p>
             <button type="button" onClick={() => onReply(comment)} className="mt-1 text-xs font-semibold text-sky-300">Reply</button>
-            {comments.filter((reply) => reply.parent_id === comment.id).map((reply) => (
-              <div key={reply.id} className="ml-4 mt-2 border-l border-white/15 pl-3">
-                <p className="text-xs font-bold text-pink-200">{reply.author || "User"}</p>
-                <p className="mt-1 whitespace-pre-wrap break-words text-sm text-white/75">{reply.content}</p>
-              </div>
-            ))}
+            {comments.filter((reply) => reply.parent_id === comment.id).map((reply) => {
+              const replyContext = resolveReplyContext(reply, comment);
+              return (
+                <div key={reply.id} className="ml-4 mt-2 border-l border-white/15 pl-3">
+                  {replyContext ? (
+                    <p className="flex min-w-0 flex-wrap items-center gap-1 text-[10px] font-semibold leading-tight">
+                      <span className="truncate text-pink-200">{reply.author || "User"}</span>
+                      <span className="text-white/45">replied to</span>
+                      <span className="truncate text-white">{replyContext.targetName}</span>
+                    </p>
+                  ) : (
+                    <p className="text-xs font-bold text-pink-200">{reply.author || "User"}</p>
+                  )}
+                  <p className="mt-1 whitespace-pre-wrap break-words text-sm text-white/75">
+                    {replyContext ? replyContext.body : reply.content}
+                  </p>
+                </div>
+              );
+            })}
           </div>
         ))}
       </div>
@@ -2499,6 +2563,14 @@ const CommentThread = ({
     return map;
   }, [comments]);
 
+  const commentById = useMemo(() => {
+    const map: Record<string, any> = {};
+    comments.forEach((c) => {
+      map[c.id] = c;
+    });
+    return map;
+  }, [comments]);
+
   // Recursive function to render a comment and its replies
   const closeCommentMenu = (_commentId?: string) => {
     setCommentMenuId(null);
@@ -2531,6 +2603,14 @@ const CommentThread = ({
     const isPostOwner = postAuthorId === currentUserId;
     const isHidden = comment.is_hidden === true;
     const isMenuOpen = commentMenuId === comment.id;
+    const replyContext = resolveReplyContext(
+      comment,
+      comment.parent_id ? commentById[comment.parent_id] : undefined,
+    );
+    const showsReplyIndicator =
+      !!replyContext &&
+      (comment.author || "").trim().toLowerCase() !==
+        replyContext.targetName.trim().toLowerCase();
 
     return (
       <div key={comment.id} className={`flex flex-col ${depth > 0 ? "ml-4 border-l border-white/10 pl-3" : ""}`}>
@@ -2650,6 +2730,20 @@ const CommentThread = ({
               )}
             </div>
             <div className="flex-1 min-w-0 rounded-2xl border border-white/5 bg-white/[0.03] px-3 py-2.5">
+              {showsReplyIndicator && (
+                <div className="mb-1.5 flex min-w-0 items-center gap-1 text-[10px] font-semibold leading-none">
+                  <CornerDownRight size={11} className="shrink-0 text-pink-400" />
+                  <span className="max-w-[8rem] truncate text-pink-200">
+                    {comment.author || "User"}
+                  </span>
+                  <span className="shrink-0 font-medium text-white/40">
+                    replied to
+                  </span>
+                  <span className="max-w-[8rem] truncate text-white">
+                    {replyContext.targetName}
+                  </span>
+                </div>
+              )}
               <div className="flex items-center gap-2">
                 <span
                   className="font-semibold text-white text-sm"
@@ -2745,7 +2839,7 @@ const CommentThread = ({
                   <p
                     className="mt-1 whitespace-pre-wrap break-words text-sm text-white/85"
                   >
-                    {comment.content}
+                    {replyContext ? replyContext.body : comment.content}
                     {userCommentReactions[comment.id] && (
                       <span
                         className="ml-2 text-lg"
@@ -6745,32 +6839,83 @@ const [editingFeedComment, setEditingFeedComment] = useState<{
       }
     }
 
-    // Notifications — top-level comment notifies post owner; reply notifies comment author
+    // Notifications — top-level comments notify the post owner; replies notify
+    // the parent comment author and, separately, the post owner.
     const post = posts.find((p) => p.id === postId);
+    const postOwnerId = post?.author_id ?? post?.user_id ?? null;
+    const notificationMeta = {
+      post_id: postId,
+      comment_id: newComment?.id ?? null,
+    };
+    const sendCommentNotification = async (payload: Record<string, unknown>) => {
+      const { error } = await supabase.from("notifications").insert(payload);
+      if (!error) return;
+      // Older deployments may not have the metadata column yet — still deliver.
+      const withoutMetadata: Record<string, unknown> = { ...payload };
+      delete withoutMetadata.metadata;
+      const { error: fallbackError } = await supabase
+        .from("notifications")
+        .insert(withoutMetadata);
+      if (fallbackError) {
+        console.warn(
+          "[FameFeed][comment] notification failed:",
+          error,
+          fallbackError,
+        );
+      }
+    };
     if (!isReply) {
-      if (post?.author_id && post.author_id !== currentUserId) {
-        await supabase.from("notifications").insert({
-          notifier_id: post.author_id,
+      if (postOwnerId && postOwnerId !== currentUserId) {
+        await sendCommentNotification({
+          notifier_id: postOwnerId,
           actor_id: currentUserId,
           type: "comment",
           entity_id: postId,
+          entity_type: "post",
           content: `${authorName} commented on your post.`,
+          metadata: notificationMeta,
           is_read: false,
         });
       }
     } else {
-      // Find the parent comment to notify its author
       const parentComment = (commentsMap[postId] || []).find(
         (c: any) => c.id === parentId,
       );
-      const replyTargetId = parentComment?.user_id ?? parentComment?.author_id;
+      const replyTargetId =
+        parentComment?.user_id ?? parentComment?.author_id ?? null;
+      const parentAuthorName = String(
+        parentComment?.author || replyingTo?.author || "someone",
+      ).trim();
+      // Never notify the same person twice, and never notify the replier.
+      const notified = new Set<string>();
+
       if (replyTargetId && replyTargetId !== currentUserId) {
-        await supabase.from("notifications").insert({
+        notified.add(replyTargetId);
+        await sendCommentNotification({
           notifier_id: replyTargetId,
           actor_id: currentUserId,
           type: "reply",
           entity_id: postId,
-          content: `${authorName} replied to your comment.`,
+          entity_type: "post",
+          content: `${authorName} replied to your comment on a post.`,
+          metadata: notificationMeta,
+          is_read: false,
+        });
+      }
+
+      if (
+        postOwnerId &&
+        postOwnerId !== currentUserId &&
+        !notified.has(postOwnerId)
+      ) {
+        await sendCommentNotification({
+          notifier_id: postOwnerId,
+          actor_id: currentUserId,
+          type: "comment_reply",
+          entity_id: postId,
+          entity_type: "post",
+          content: `${authorName} replied to ${parentAuthorName}'s comment on your post.`,
+          metadata: notificationMeta,
           is_read: false,
         });
       }
