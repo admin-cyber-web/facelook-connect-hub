@@ -6,6 +6,7 @@ import { useSoundEffects } from "../hooks/useSoundEffects";
 import { useProfileViewer } from "../context/ProfileViewerContext";
 import { useActiveHide } from "../context/OnlineUsersContext";
 import ActiveStatusAvatar from "./ActiveStatusAvatar";
+import GlassBackButton from "./GlassBackButton";
 import AutoPlayMutedVideo from "./AutoPlayMutedVideo";
 import { motion, AnimatePresence } from "framer-motion";
 import AdminDashboard from "./AdminDashboard";
@@ -4127,6 +4128,7 @@ useEffect(() => {
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
                     className="fixed inset-0 z-[400] bg-black flex flex-col touch-none"
+                    style={{ paddingTop: "env(safe-area-inset-top, 0px)" }}
                     onPointerDown={() => setStoryPaused(true)}
                     onPointerUp={() => setStoryPaused(false)}
                     onPointerLeave={() => setStoryPaused(false)}
@@ -4138,8 +4140,17 @@ useEffect(() => {
                       elapsed={storyElapsed}
                       duration={15}
                     />
-                    {/* Header */}
+                    {/* Header — back and close stay in the flow so the progress
+                        bar or app chrome can never cover them. */}
                     <div className="flex items-center gap-2.5 px-3 py-2 z-20">
+                      <GlassBackButton
+                        label="Back from story"
+                        onClick={() => {
+                          setStoryViewerOpen(false);
+                          setViewingStory(null);
+                          setViewerEditing(false);
+                        }}
+                      />
                       {aUrl ? (
                         <img
                           src={aUrl}
@@ -4201,7 +4212,7 @@ useEffect(() => {
                           setViewingStory(null);
                           setViewerEditing(false);
                         }}
-                        className="w-10 h-10 rounded-full bg-black/60 backdrop-blur-sm flex items-center justify-center border border-white/30"
+                        className="w-10 h-10 shrink-0 pointer-events-auto touch-manipulation rounded-full bg-black/60 backdrop-blur-sm flex items-center justify-center border border-white/30"
                       >
                         <X size={20} className="text-white" />
                       </button>

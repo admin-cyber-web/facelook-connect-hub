@@ -7,6 +7,8 @@ import { requestShareModal } from "../lib/shareModal";
 import { useOnlineUsers } from "../context/OnlineUsersContext";
 import ActiveStatusAvatar from "./ActiveStatusAvatar";
 import { motion, AnimatePresence } from "framer-motion";
+import { createPortal } from "react-dom";
+import GlassBackButton from "./GlassBackButton";
 import { Plus, X, ChevronLeft, ChevronRight, Eye, Loader2, Music, Mic, Download, Share2, Heart, ChevronUp, MessageCircle, Send, Volume2, VolumeX } from "lucide-react";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -653,7 +655,7 @@ const StoryViewer = ({
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        className="fixed inset-0 z-[999] bg-black flex flex-col touch-none overflow-x-hidden"
+        className="fixed inset-0 z-[1300] bg-black flex flex-col touch-none overflow-x-hidden"
         style={{ paddingTop: "env(safe-area-inset-top, 0px)", maxWidth: "100vw", width: "100%" }}
         onPointerDown={() => setPaused(true)}
         onPointerUp={() => setPaused(false)}
@@ -662,20 +664,10 @@ const StoryViewer = ({
         {/* Progress bar */}
         <ProgressSegments total={totalInGroup} current={storyIdx} elapsed={elapsed} duration={DURATION} />
 
-        {/* Close button — top-right, always on top */}
-        <div className="absolute right-4 z-[100]" style={{ top: "calc(env(safe-area-inset-top, 0px) + 16px)" }}>
-          <button
-            className="w-10 h-10 rounded-full bg-black/70 backdrop-blur-md flex items-center justify-center border border-white/40 shadow-xl active:scale-90 transition-transform"
-            onPointerDown={e => e.stopPropagation()} onPointerUp={e => e.stopPropagation()}
-            onClick={e => { e.stopPropagation(); onClose(); }}
-            aria-label="Close story"
-          >
-            <X size={22} className="text-white" strokeWidth={3} />
-          </button>
-        </div>
-
-        {/* Header */}
-        <div className="flex items-center gap-2.5 px-3 py-2 pr-16 z-20">
+        {/* Header — back + close live in the normal flow, so the progress bar,
+            header info and app bar can never cover them. */}
+        <div className="relative z-30 flex items-center gap-2.5 px-3 py-2">
+          <GlassBackButton label="Back from story" onClick={onClose} />
           {avatarUrl ? (
             <img src={avatarUrl} className="w-9 h-9 rounded-full object-cover border-2 border-white/60" loading="lazy" crossOrigin="anonymous" referrerPolicy="no-referrer" decoding="async"/>
           ) : (
@@ -691,6 +683,14 @@ const StoryViewer = ({
             </p>
           </div>
           {story.music_url && <Music size={14} className="text-white/60" />}
+          <button
+            className="w-10 h-10 shrink-0 pointer-events-auto touch-manipulation rounded-full bg-black/70 backdrop-blur-md flex items-center justify-center border border-white/40 shadow-xl active:scale-90 transition-transform"
+            onPointerDown={e => e.stopPropagation()} onPointerUp={e => e.stopPropagation()}
+            onClick={e => { e.stopPropagation(); onClose(); }}
+            aria-label="Close story"
+          >
+            <X size={22} className="text-white" strokeWidth={3} />
+          </button>
         </div>
 
         {/* Story content */}
@@ -1338,7 +1338,7 @@ const StoryUploader = ({
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        className="fixed inset-0 z-[998] bg-black/60 backdrop-blur-sm flex items-end"
+        className="fixed inset-0 z-[1290] bg-black/60 backdrop-blur-sm flex items-end"
         onClick={onClose}
       >
         <motion.div
@@ -1770,24 +1770,28 @@ export const StoryBar = ({
         </div>
       </div>
 
-      {/* Viewer */}
-      {viewerState && (
+      {/* Viewer — portaled to <body>: inside `main` the app header (z-[100],
+          outside main's z-10 stacking context) painted over the viewer and its
+          back button. */}
+      {viewerState && typeof document !== "undefined" && createPortal(
         <StoryViewer
           groups={groups}
           startGroupIdx={viewerState.groupIdx}
           startStoryIdx={viewerState.storyIdx}
           currentUserId={currentUserId}
           onClose={() => setViewerState(null)}
-        />
+        />,
+        document.body,
       )}
 
       {/* Uploader */}
-      {showUploader && currentUserId && (
+      {showUploader && currentUserId && typeof document !== "undefined" && createPortal(
         <StoryUploader
           userId={currentUserId}
           onDone={fetchStories}
           onClose={() => setShowUploader(false)}
-        />
+        />,
+        document.body,
       )}
       {showUploader && !currentUserId && (
         <div>{toast.error("Please log in to post a story.")}</div>
