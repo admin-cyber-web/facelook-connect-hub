@@ -27,7 +27,7 @@ export default function GlassBackButton({
         onClick();
       }}
       style={style}
-      className={`group relative z-50 flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/25 bg-slate-900/50 text-white shadow-lg shadow-black/20 backdrop-blur-xl transition-all duration-200 hover:border-white/45 hover:bg-slate-900/65 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${className}`}
+      className={`group relative z-50 pointer-events-auto flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-full border border-white/25 bg-slate-900/50 text-white shadow-lg shadow-black/20 backdrop-blur-xl transition-all duration-200 hover:border-white/45 hover:bg-slate-900/65 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${className}`}
     >
       <ArrowLeft
         size={19}

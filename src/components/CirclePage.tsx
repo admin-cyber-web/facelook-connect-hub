@@ -5064,7 +5064,7 @@ type MenuItem = { icon: string; label: string; action: () => void; danger?: bool
     <div className="min-h-screen bg-[#d4f0e2] pb-28 touch-scroll-y">
       {/* Header */}
       <div
-        className="bg-[#d4f0e2] border-b border-gray-100 px-4 pb-4 flex items-center justify-between gap-2 sticky top-0 z-50"
+        className="bg-[#d4f0e2] border-b border-gray-100 px-4 pb-4 flex items-center justify-between gap-2 sticky top-[50px] z-50"
         style={{ paddingTop: "calc(env(safe-area-inset-top, 0px) + 20px)" }}
       >
         <div className="flex items-center gap-3 min-w-0">

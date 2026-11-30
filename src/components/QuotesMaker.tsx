@@ -4,6 +4,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Upload,
@@ -401,15 +402,19 @@ if (!displayText) return toast.error("Select a quote first!");
   };
 
   // ── Render ────────────────────────────────────────────────────────────────
-  return (
-    <div className="fixed inset-0 z-[200] flex flex-col bg-[#080012] overflow-hidden select-none">
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
+    // Portaled to <body> and offset below the 50px app bar: inside `main` the
+    // app header painted on top of this overlay and swallowed the back tap.
+    <div className="fixed inset-x-0 bottom-0 top-[50px] z-[200] flex flex-col bg-[#080012] overflow-hidden select-none">
 
       {/* Header */}
       <div
-        className="flex items-center justify-between gap-3 px-4 pb-3 border-b border-white/10 shrink-0"
+        className="relative z-10 flex items-center justify-between gap-3 px-4 pb-3 border-b border-white/10 shrink-0"
         style={{
           background: "rgba(8,0,18,0.98)",
-          paddingTop: "calc(env(safe-area-inset-top, 0px) + 12px)",
+          paddingTop: 12,
         }}
       >
         <GlassBackButton
@@ -842,7 +847,8 @@ Select a quote from the Quote tab below
           </motion.button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };
 
