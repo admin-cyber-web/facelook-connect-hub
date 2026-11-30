@@ -57,6 +57,8 @@ import {
   Film,
   Package,
   Store,
+  Moon,
+  Sun,
       } from "lucide-react";
 
 // DHAYAN DEIN: Sirf ye ek supabase import rehna chahiye
