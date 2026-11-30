@@ -863,17 +863,16 @@ const ShowcaseWidget = ({ isAdmin, userId, lang }: { isAdmin: boolean; userId: s
         <div
           className="min-h-[120px] overflow-hidden rounded-3xl"
           style={{
-            background: "rgba(255,255,255,0.035)",
-            border: "1px solid rgba(255,255,255,0.08)",
-            backdropFilter: "blur(18px)",
-            WebkitBackdropFilter: "blur(18px)",
+            background: "#FFFFFF",
+            border: "1px solid #E7E5DE",
+            boxShadow: "0 12px 28px -24px rgba(24,24,33,0.55)",
             contain: "layout paint",
           }}
         >
-          <div className="flex items-center justify-between gap-3 border-b border-white/8 px-4 py-3">
+          <div className="flex items-center justify-between gap-3 border-b border-[#EFEDE6] px-4 py-3">
             <div>
-              <p className="text-[11px] font-black uppercase tracking-[0.14em] text-white/65">Showcase Manager</p>
-              <p className="mt-1 text-[10px] text-white/35">{publishedItems.length} published · {items.length} total</p>
+              <p className="text-[11px] font-black uppercase tracking-[0.14em] text-[#171821]">Showcase Manager</p>
+              <p className="mt-1 text-[10px] font-semibold text-[#7c7b86]">{publishedItems.length} published · {items.length} total</p>
             </div>
             {!isModalOpen && (
               <button
@@ -887,24 +886,34 @@ const ShowcaseWidget = ({ isAdmin, userId, lang }: { isAdmin: boolean; userId: s
           </div>
 
           {items.length ? (
-            <div className="divide-y divide-white/6">
+            <div className="divide-y divide-[#F1EFE9]">
               {items.map((item) => {
                 const itemMeta = SHOWCASE_MODE_META[item.mode] || SHOWCASE_MODE_META.announcement;
+                const statusPill = item.is_published
+                  ? "bg-[#EAF6EC] text-[#2F7D46] border-[#CFE9D5]"
+                  : "bg-[#FBF3E4] text-[#8A6A1F] border-[#F0E0C2]";
                 return (
                   <div key={item.id} className="flex items-center gap-3 px-4 py-3">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl" style={{ background: `${itemMeta.glow}` }}>
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl text-[#26262e]" style={{ background: `${itemMeta.glow}` }}>
                       {item.image_url ? (
                         <img src={item.image_url} alt="" className="h-full w-full object-cover" onError={(event) => { event.currentTarget.style.display = "none"; }} />
                       ) : itemMeta.icon}
                     </div>
                     <div className="min-w-0 flex-1 overflow-hidden">
-                      <p className="break-words text-xs font-black text-white/85 [overflow-wrap:anywhere]">{item.title}</p>
-                      <p className="mt-0.5 text-[10px] text-white/35">{itemMeta.label} · {item.is_published ? "Published" : "Draft"}</p>
+                      <p className="break-words text-xs font-black text-[#171821] [overflow-wrap:anywhere]">{item.title}</p>
+                      <p className="mt-1 flex items-center gap-1.5 text-[10px] font-semibold text-[#7c7b86]">
+                        <span className="truncate">{itemMeta.label}</span>
+                        <span
+                          className={`shrink-0 rounded-full border px-1.5 py-[1px] text-[9px] font-black uppercase tracking-wide ${statusPill}`}
+                        >
+                          {item.is_published ? "Published" : "Draft"}
+                        </span>
+                      </p>
                     </div>
-                    <button onClick={() => beginEdit(item)} className="rounded-full p-2 text-white/45 transition hover:bg-white/10 hover:text-white" aria-label={`Edit ${item.title}`}>
+                    <button onClick={() => beginEdit(item)} className="rounded-full p-2 text-[#8b8b97] transition hover:bg-[#F3F2ED] hover:text-[#171821]" aria-label={`Edit ${item.title}`}>
                       <Pencil size={14} />
                     </button>
-                    <button onClick={() => void deleteShowcase(item)} className="rounded-full p-2 text-red-300/55 transition hover:bg-red-400/10 hover:text-red-300" aria-label={`Delete ${item.title}`}>
+                    <button onClick={() => void deleteShowcase(item)} className="rounded-full p-2 text-[#C9736A] transition hover:bg-[#FCEDEA] hover:text-[#C04A40]" aria-label={`Delete ${item.title}`}>
                       <Trash2 size={14} />
                     </button>
                   </div>
@@ -912,9 +921,9 @@ const ShowcaseWidget = ({ isAdmin, userId, lang }: { isAdmin: boolean; userId: s
               })}
             </div>
           ) : (
-            <div className="px-4 py-3 text-center">
-              <p className="text-xs font-bold text-white/55">No showcase items yet.</p>
-              <p className="mt-1 text-[10px] text-white/30">Add a published item to show a card to users.</p>
+            <div className="px-4 py-5 text-center">
+              <p className="text-xs font-bold text-[#3f3e49]">No showcase items yet.</p>
+              <p className="mt-1 text-[10px] font-medium text-[#7c7b86]">Add a published item to show a card to users.</p>
             </div>
           )}
         </div>
@@ -4064,7 +4073,7 @@ const PersonalizationView = React.memo(({
 
           <ShowcaseWidget isAdmin={isAppAdmin} userId={userId} lang={lang} />
 
-          <p className="text-center text-[9.5px] pb-2 tracking-wide text-[#b3b1aa]">
+          <p className="text-center text-[10px] pb-2 tracking-wide font-semibold text-[#55545f]">
             Flicks India © 2024–2025
           </p>
         </div>
