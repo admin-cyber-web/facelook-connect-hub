@@ -4000,13 +4000,15 @@ const PersonalizationView = React.memo(({
               color="pink"
               onClick={() => setSettingsView("contact")}
             />
-            <SettingRow
-              icon={<BookOpen size={16} />}
-              title={t("Flicks Guide", "फ्लिक्स गाइड")}
-              desc={t("Complete app guide, shortcuts & shortcodes", "पूर्ण ऐप गाइड, शॉर्टकट और शॉर्टकोड")}
-              color="violet"
-              onClick={() => setShowFlicksGuide(true)}
-            />
+{isAppAdmin && (
+              <SettingRow
+                icon={<BookOpen size={16} />}
+                title={t("Flicks Guide", "फ्लिक्स गाइड")}
+                desc={t("Complete app guide, shortcuts & shortcodes", "पूर्ण ऐप गाइड, शॉर्टकट और शॉर्टकोड")}
+                color="violet"
+                onClick={() => setShowFlicksGuide(true)}
+              />
+            )}
           </AuroraSection>
 
           {/* ── 07 · Danger Zone ─────────────────── */}

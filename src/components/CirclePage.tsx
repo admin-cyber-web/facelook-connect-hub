@@ -86,6 +86,15 @@ interface CircleInvite {
   circles?: Group;
 }
 
+interface CircleJoinRequest {
+  id: string;
+  circle_id: string;
+  user_id: string;
+  status: "pending" | "approved" | "rejected";
+  created_at: string;
+  profiles?: { avatar_url: string | null; full_name: string | null } | null;
+}
+
 interface GroupMessage {
   id: string;
   group_id: string;
@@ -402,9 +411,12 @@ export default function CirclePage({
   const [hasMorePosts, setHasMorePosts] = useState(false);
   const [loadingMorePosts, setLoadingMorePosts] = useState(false);
   const postsOffsetRef = useRef(0);
-  const [pendingPosts, setPendingPosts] = useState<GroupPost[]>([]);
+const [pendingPosts, setPendingPosts] = useState<GroupPost[]>([]);
   const [groupMembers, setGroupMembers] = useState<any[]>([]);
   const [newMemberCount, setNewMemberCount] = useState(0);
+  // Join Requests (admin/moderator view)
+  const [joinRequests, setJoinRequests] = useState<CircleJoinRequest[]>([]);
+  const [joinRequestsLoading, setJoinRequestsLoading] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const [currentRole, setCurrentRole] = useState<MemberRole | null>(null);
   const [loading, setLoading] = useState(() => !cachedGroups?.data);
@@ -455,9 +467,10 @@ export default function CirclePage({
   const [commentInputFocused, setCommentInputFocused] = useState(false);
   const chatEndRef = useRef<HTMLDivElement>(null);
   const chatSubRef = useRef<any>(null);
-  const memberSubRef = useRef<any>(null);
+const memberSubRef = useRef<any>(null);
   const postSubRef = useRef<any>(null);
   const commentSubRef = useRef<any>(null);
+  const joinRequestsSubRef = useRef<any>(null);
   // Chat reactions
   const [msgReactions, setMsgReactions] = useState<Record<string, ChatReaction[]>>({});
   const [emojiBarMsgId, setEmojiBarMsgId] = useState<string | null>(null);
@@ -922,15 +935,31 @@ export default function CirclePage({
     }
   };
 
-  // â”€â”€ Join Group â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ░░░░░░░░░░░░░░░░░░░░ Join Group ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
   const handleJoin = async (groupId: string) => {
     if (!currentUserId) return;
-    setJustJoinedIds(prev => new Set([...prev, groupId]));
-    setMyGroupIds(prev => new Set([...prev, groupId]));
-    await supabase.from("circle_members").insert([{ circle_id: groupId, user_id: currentUserId, role: "member" }]);
-    await supabase.from("circles").update({ member_count: (groups.find(g => g.id === groupId)?.member_count ?? 0) + 1 }).eq("id", groupId);
-    fetchGroups();
-    toast.success("Joined! Welcome to the Circle 🎉");
+    const group = groups.find(g => g.id === groupId);
+    const isPrivate = group?.privacy === "private";
+
+    if (isPrivate) {
+      // For private circles, create a join request
+      const { error } = await supabase
+        .from("circle_join_requests")
+        .insert([{ circle_id: groupId, user_id: currentUserId, status: "pending" }]);
+      if (error) {
+        toast.error("Could not send join request. Please try again.");
+        return;
+      }
+      toast.success("Join request sent! Waiting for admin approval. ⏳");
+    } else {
+      // Public circles: join directly
+      setJustJoinedIds(prev => new Set([...prev, groupId]));
+      setMyGroupIds(prev => new Set([...prev, groupId]));
+      await supabase.from("circle_members").insert([{ circle_id: groupId, user_id: currentUserId, role: "member" }]);
+      await supabase.from("circles").update({ member_count: (groups.find(g => g.id === groupId)?.member_count ?? 0) + 1 }).eq("id", groupId);
+      fetchGroups();
+      toast.success("Joined! Welcome to the Circle 🎉");
+    }
   };
 
   // â”€â”€ Leave Group â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -989,8 +1018,88 @@ toast.success("You have left the Circle. 👋");
       setEventRsvpCounts(counts);
       setMyRsvps(mine);
     }
+};
+// ═══ Fetch Join Requests (admin/moderator) ═══════════════════════════════════════
+  const fetchJoinRequests = async (circleId: string) => {
+    setJoinRequestsLoading(true);
+    const { data, error } = await supabase
+      .from("circle_join_requests")
+      .select("id, circle_id, user_id, status, created_at, profiles(id, full_name, avatar_url)")
+      .eq("circle_id", circleId)
+      .eq("status", "pending")
+      .order("created_at", { ascending: false });
+    setJoinRequestsLoading(false);
+    if (error) {
+      console.error("[CirclePage] fetchJoinRequests error:", error.message);
+      return;
+    }
+    // profiles comes as an array from the join query - extract the first element
+    const mapped = (data ?? []).map((r: any) => ({
+      ...r,
+      profiles: r.profiles?.[0] ? { avatar_url: r.profiles[0].avatar_url ?? null, full_name: r.profiles[0].full_name ?? null } : null
+    }));
+    setJoinRequests(mapped);
+};
+
+  // ═══ Approve / Reject Join Requests (admin/moderator) ═══════════════════════════════════
+  const approveJoinRequest = async (requestId: string, userId: string) => {
+    if (!selectedGroup || !canAdmin) return;
+    haptic();
+    setJoinRequestsLoading(true);
+    
+    // 1. Update join request status to approved
+    const { error: updateError } = await supabase
+      .from("circle_join_requests")
+      .update({ status: "approved" })
+      .eq("id", requestId);
+    
+    if (updateError) {
+      console.error("[CirclePage] approveJoinRequest error:", updateError.message);
+      toast.error("Failed to approve request");
+      setJoinRequestsLoading(false);
+      return;
+    }
+    
+    // 2. Add user to circle_members
+    const { error: memberError } = await supabase
+      .from("circle_members")
+      .insert({ circle_id: selectedGroup.id, user_id: userId, role: "member" });
+    
+    if (memberError) {
+      console.error("[CirclePage] add member error:", memberError.message);
+      toast.error("Request approved but failed to add member");
+      setJoinRequestsLoading(false);
+      return;
+    }
+    
+    // 3. Update local state - remove from join requests
+    setJoinRequests(prev => prev.filter(r => r.id !== requestId));
+    toast.success("Join request approved!");
+    setJoinRequestsLoading(false);
   };
 
+  const rejectJoinRequest = async (requestId: string) => {
+    if (!selectedGroup || !canAdmin) return;
+    haptic();
+    setJoinRequestsLoading(true);
+    
+    const { error } = await supabase
+      .from("circle_join_requests")
+      .update({ status: "rejected" })
+      .eq("id", requestId);
+    
+    if (error) {
+      console.error("[CirclePage] rejectJoinRequest error:", error.message);
+      toast.error("Failed to reject request");
+      setJoinRequestsLoading(false);
+      return;
+    }
+    
+    // Update local state - remove from join requests
+    setJoinRequests(prev => prev.filter(r => r.id !== requestId));
+    toast.success("Join request rejected");
+    setJoinRequestsLoading(false);
+  };
   const createEvent = async () => {
     if (!selectedGroup || !canAdmin || !eventForm.title.trim() || !eventForm.event_date) return;
     setSavingEvent(true);
@@ -1179,9 +1288,11 @@ toast.success("You have left the Circle. 👋");
     const role = (myRow?.role as MemberRole | undefined) ?? null;
     setCurrentRole(role);
     setIsAdmin(role === "admin");
-    setSettingsForm({ rules: group.rules ?? "", post_approval: group.post_approval ?? false });
-    await fetchCirclePosts(group.id, role === "admin" || role === "moderator");
+await fetchCirclePosts(group.id, role === "admin" || role === "moderator");
     fetchCircleEvents(group.id);
+    if (role === "admin" || role === "moderator") {
+      fetchJoinRequests(group.id);
+    }
 
     if (postSubRef.current) supabase.removeChannel(postSubRef.current);
     const postCh = supabase
@@ -1255,9 +1366,43 @@ toast.success("You have left the Circle. 👋");
           setGroupMembers(refreshed);
           setSelectedGroup(prev => prev ? { ...prev, member_count: refreshed.length } : prev);
         }, 4000);
-      })
+})
       .subscribe();
     memberSubRef.current = memberCh;
+
+    // Real-time join requests subscription (for admin/moderator)
+    if (role === "admin" || role === "moderator") {
+      if (joinRequestsSubRef.current) supabase.removeChannel(joinRequestsSubRef.current);
+      const joinReqCh = supabase
+        .channel(`join-requests-${group.id}`)
+        .on("postgres_changes", {
+          event: "*",
+          schema: "public",
+          table: "circle_join_requests",
+          filter: `circle_id=eq.${group.id}`,
+        }, (payload) => {
+          if (payload.eventType === "INSERT") {
+            const newReq = payload.new as CircleJoinRequest;
+            if (newReq.status === "pending") {
+              fetchJoinRequests(group.id);
+            }
+          } else if (payload.eventType === "UPDATE") {
+            const updatedReq = payload.new as CircleJoinRequest;
+            if (updatedReq.status !== "pending") {
+              setJoinRequests(prev => prev.filter(r => r.id !== updatedReq.id));
+            } else {
+              fetchJoinRequests(group.id);
+            }
+          } else if (payload.eventType === "DELETE") {
+            const deletedId = (payload.old as any)?.id;
+            if (deletedId) {
+              setJoinRequests(prev => prev.filter(r => r.id !== deletedId));
+            }
+          }
+        })
+        .subscribe();
+      joinRequestsSubRef.current = joinReqCh;
+    }
   };
 
   const openGroupRef = useRef(openGroup);
@@ -3096,8 +3241,52 @@ toast.success("You have left the Circle. 👋");
                   <Bell size={12} className="text-[#00F0FF]" />
                   <span className="text-[11px] font-black text-[#00F0FF]">+{newMemberCount} New</span>
                 </div>
-              )}
+)}
             </div>
+
+            {/* Join Requests (admin/moderator only) */}
+            {canModerate && joinRequests.length > 0 && (
+              <div className="px-4 py-3 border-b border-white/[0.06]" style={{ background: "rgba(255,255,255,0.03)", backdropFilter: "blur(12px)" }}>
+                <div className="flex items-center justify-between mb-3">
+                  <h3 className="text-[12px] font-black text-white/60 uppercase tracking-widest">Join Requests</h3>
+                  <span className="text-[10px] font-black text-[#00F0FF] bg-[#00F0FF]/10 px-2 py-0.5 rounded-full">{joinRequests.length}</span>
+                </div>
+                <div className="space-y-2">
+                  {joinRequests.map((req: any) => (
+                    <div key={req.id} className="flex items-center gap-3 p-3 rounded-2xl border border-white/[0.08]" style={{ background: "rgba(255,255,255,0.04)", backdropFilter: "blur(10px)" }}>
+                      <ActiveStatusAvatar
+                        src={req.profiles?.avatar_url}
+                        name={req.profiles?.full_name}
+                        size={40}
+                        online={onlineIds.has(req.user_id)}
+                      />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-[12px] font-bold text-white truncate">{req.profiles?.full_name || "User"}</p>
+                        <p className="text-[10px] text-white/40 truncate">Requested {new Date(req.created_at).toLocaleDateString()}</p>
+                      </div>
+                      <div className="flex gap-2 shrink-0">
+                        <button
+                          onClick={() => approveJoinRequest(req.id, req.user_id)}
+                          disabled={joinRequestsLoading}
+                          className="px-3 py-1.5 rounded-xl text-[10px] font-black text-[#090a0f] active:scale-95 transition-transform disabled:opacity-40"
+                          style={{ background: "#00F0FF" }}
+                        >
+                          {joinRequestsLoading ? <Loader2 size={11} className="animate-spin" /> : "Approve"}
+                        </button>
+                        <button
+                          onClick={() => rejectJoinRequest(req.id)}
+                          disabled={joinRequestsLoading}
+                          className="px-3 py-1.5 rounded-xl text-[10px] font-black text-white/70 border border-white/10 active:scale-95 transition-transform disabled:opacity-40"
+                          style={{ background: "rgba(255,255,255,0.07)" }}
+                        >
+                          Reject
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* Members grid */}
             <div className="grid grid-cols-2 gap-3 p-3">
