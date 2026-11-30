@@ -6,8 +6,9 @@ import { requestShareModal } from "../lib/shareModal";
 import { smartTime } from "@/lib/timeAgo";
 import { memGet, memSet } from "@/lib/memCache";
 import { MagnetButton } from "./MagnetSystem";
+import GlassBackButton from "./GlassBackButton";
 import {
-  Anchor, Plus, ArrowLeft, X, Users, Heart, FileText,
+  Anchor, Plus, X, Users, Heart, FileText,
   DollarSign, Send, CheckSquare, Square, Loader2, Star,
   ChevronRight, Zap, Share2, Upload,
   PlayCircle, Image as ImgIcon, Video as VideoIcon, Check,
@@ -744,6 +745,21 @@ const PageDashboard = ({ page, userId, onBack, onPageUpdated, initialIsFollowing
   const [isFollowing, setIsFollowing] = useState(initialIsFollowing);
   const [followError, setFollowError] = useState<string | null>(null);
   const [followLoading, setFollowLoading] = useState(false);
+  const dashboardRootRef = useRef<HTMLDivElement>(null);
+
+  // Pause any video/audio before leaving so playback never bleeds into the feed.
+  const exitDashboard = useCallback(() => {
+    dashboardRootRef.current?.querySelectorAll<HTMLMediaElement>("video, audio").forEach(el => {
+      try { el.pause(); } catch { /* media may already be detached */ }
+    });
+    onBack();
+  }, [onBack]);
+
+  useEffect(() => () => {
+    dashboardRootRef.current?.querySelectorAll<HTMLMediaElement>("video, audio").forEach(el => {
+      try { el.pause(); } catch { /* no-op */ }
+    });
+  }, []);
 
   // Requests / contributor state
   const [activeTab, setActiveTab] = useState<"posts" | "requests" | "approvals">("posts");
@@ -1431,7 +1447,7 @@ toast.success(`${inviteeName || "User"} granted posting access for ${durLabel}!`
   const canPost = isOwner || (isContributor && !contributorExpired);
 
   return (
-    <div className="relative flex min-h-screen flex-col overflow-y-auto touch-scroll-y pointer-events-auto" style={{ background: "#090b14" }}>
+    <div ref={dashboardRootRef} className="relative flex min-h-screen flex-col overflow-y-auto touch-scroll-y pointer-events-auto" style={{ background: "#090b14" }}>
 
       {/* ── Ambient BG: cover art faintly bleeds through entire page ── */}
       {livePage.cover_url && (
@@ -1457,17 +1473,12 @@ toast.success(`${inviteeName || "User"} granted posting access for ${durLabel}!`
         }} />
 
         {/* Back button */}
-        <button
-          type="button"
-          aria-label="Back to Hook Pages"
-          onClick={event => {
-            event.stopPropagation();
-            onBack();
-          }}
-          className="absolute top-3 left-3 z-50 pointer-events-auto w-9 h-9 rounded-full flex items-center justify-center text-white"
-          style={{ background: "rgba(0,0,0,0.45)", backdropFilter: "blur(10px)", border: "1px solid rgba(255,255,255,0.18)" }}>
-          <ArrowLeft size={18} />
-        </button>
+        <GlassBackButton
+          label="Back to Hook Pages"
+          className="pointer-events-auto absolute left-3"
+          style={{ top: "max(0.75rem, env(safe-area-inset-top, 0px))" }}
+          onClick={exitDashboard}
+        />
 
         {/* Top-right quick actions */}
             <div className="absolute top-3 right-3 z-50 pointer-events-auto flex items-center gap-2">
@@ -2234,10 +2245,12 @@ const HooksHub = ({
   userId,
   initialOpenPageId,
   onInitialOpenHandled,
+  onBack,
 }: {
   userId: string;
   initialOpenPageId?: string | null;
   onInitialOpenHandled?: (hookId: string) => void;
+  onBack?: () => void;
 }) => {
   const [myPages, setMyPages]           = useState<HookPage[]>([]);
   const [suggested, setSuggested]       = useState<HookPage[]>([]);
@@ -2248,6 +2261,22 @@ const HooksHub = ({
   const [activePage, setActivePage]     = useState<HookPage | null>(null);
   const [showCreate, setShowCreate]     = useState(false);
   const pendingOpenRef = useRef<string | null>(initialOpenPageId ?? null);
+  const hubRootRef = useRef<HTMLDivElement>(null);
+
+  // Pause any playing video/audio inside the Hooks surface before exiting.
+  const pauseHubMedia = useCallback(() => {
+    hubRootRef.current?.querySelectorAll<HTMLMediaElement>("video, audio").forEach(el => {
+      try { el.pause(); } catch { /* media may already be detached */ }
+    });
+  }, []);
+
+  const exitHooks = useCallback(() => {
+    pauseHubMedia();
+    if (onBack) { onBack(); return; }
+    if (typeof window !== "undefined" && window.history.length > 1) window.history.back();
+  }, [onBack, pauseHubMedia]);
+
+  useEffect(() => () => { pauseHubMedia(); }, [pauseHubMedia]);
 
   // ── Listen for notification-click deep-links to a specific hook page ──────
   useEffect(() => {
@@ -2434,15 +2463,19 @@ const HooksHub = ({
   }
 
   return (
-      <div className="relative min-h-screen bg-gray-50 pb-28 touch-scroll-y pointer-events-auto">
+      <div ref={hubRootRef} className="relative min-h-screen bg-gray-50 pb-28 touch-scroll-y pointer-events-auto">
       {/* Hero */}
-      <div className="px-4 pt-5 pb-3 bg-white border-b border-gray-100 shadow-sm">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-purple-600 flex items-center justify-center shadow-md">
+      <div
+        className="px-4 pb-3 bg-white border-b border-gray-100 shadow-sm"
+        style={{ paddingTop: "calc(env(safe-area-inset-top, 0px) + 16px)" }}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <GlassBackButton label="Back from Hooks" onClick={exitHooks} />
+            <div className="w-9 h-9 shrink-0 rounded-xl bg-gradient-to-br from-blue-600 to-purple-600 flex items-center justify-center shadow-md">
               <Anchor size={18} className="text-white" />
             </div>
-            <div>
+            <div className="min-w-0">
               <h1 className="font-black text-gray-800 text-[18px] leading-tight">Hooks</h1>
               <p className="text-[10px] text-gray-400 font-bold uppercase tracking-wider">Viral karo apna page</p>
             </div>

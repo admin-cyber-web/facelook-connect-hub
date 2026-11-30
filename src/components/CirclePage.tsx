@@ -11,9 +11,10 @@ import { motion, AnimatePresence } from "framer-motion";
 import { toast } from "sonner";
 import { requestShareModal } from "../lib/shareModal";
 import { MagnetButton } from "./MagnetSystem";
+import GlassBackButton from "./GlassBackButton";
 import { maskProfanity, sanitizeText } from "../lib/profanityFilter";
 import {
-  Plus, Users, Lock, Globe, ChevronLeft, Settings, Send,
+  Plus, Users, Lock, Globe, Settings, Send,
   Heart, Camera, Shield, X, Check, ImageIcon, Loader2, Trash2,
   Share2, MessageCircle, FileText, Bell, MoreVertical, MoreHorizontal, Pencil,
   UserPlus, UserMinus, Crown, ShieldCheck, Ban, Eye, LogOut, Pin,
@@ -419,6 +420,7 @@ const CirclePostCard = memo(({
 interface Props {
   userProfile: any;
   currentUserId: string | null;
+  onBack?: () => void;
   initialNotificationTarget?: {
     circleId?: string;
     postId?: string;
@@ -433,6 +435,7 @@ type MemberRole = "admin" | "moderator" | "member";
 export default function CirclePage({
   userProfile,
   currentUserId,
+  onBack,
   initialNotificationTarget,
   onNotificationTargetHandled,
 }: Props) {
@@ -2396,22 +2399,18 @@ const sendComment = async () => {
           }} />
 
           {/* Back */}
-          <button
-            type="button"
-            aria-label="Back to circles"
-            onClick={event => {
-              event.stopPropagation();
+          <GlassBackButton
+            label="Back to circles"
+            className="pointer-events-auto absolute left-4"
+            style={{ top: "max(1rem, env(safe-area-inset-top, 0px))" }}
+            onClick={() => {
               setView("dashboard");
               setSelectedGroup(null);
               setNewMemberCount(0);
               if (chatSubRef.current) { supabase.removeChannel(chatSubRef.current); chatSubRef.current = null; }
               if (memberSubRef.current) { supabase.removeChannel(memberSubRef.current); memberSubRef.current = null; }
             }}
-            className="absolute top-4 left-4 z-50 pointer-events-auto w-10 h-10 rounded-full flex items-center justify-center border border-white/20 active:scale-90 transition-transform"
-            style={{ background: "rgba(255,255,255,0.1)", backdropFilter: "blur(12px)" }}
-          >
-            <ChevronLeft size={20} className="text-white" />
-          </button>
+          />
 
           {/* Admin buttons */}
           {canModerate && (
@@ -4986,10 +4985,22 @@ type MenuItem = { icon: string; label: string; action: () => void; danger?: bool
   return (
     <div className="min-h-screen bg-[#d4f0e2] pb-28 touch-scroll-y">
       {/* Header */}
-      <div className="bg-[#d4f0e2] border-b border-gray-100 px-4 pt-12 pb-4 flex items-center justify-between sticky top-0 z-50">
-        <div>
-          <h1 className="text-xl font-black text-gray-900">👥 Circles</h1>
-          <p className="text-[11px] text-gray-400 font-medium">Groups & communities you love</p>
+      <div
+        className="bg-[#d4f0e2] border-b border-gray-100 px-4 pb-4 flex items-center justify-between gap-2 sticky top-0 z-50"
+        style={{ paddingTop: "calc(env(safe-area-inset-top, 0px) + 20px)" }}
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <GlassBackButton
+            label="Back from Circles"
+            onClick={() => {
+              if (onBack) onBack();
+              else if (typeof window !== "undefined" && window.history.length > 1) window.history.back();
+            }}
+          />
+          <div className="min-w-0">
+            <h1 className="text-xl font-black text-gray-900">👥 Circles</h1>
+            <p className="text-[11px] text-gray-400 font-medium">Groups & communities you love</p>
+          </div>
         </div>
         <div className="flex items-center gap-2">
           {/* Invite bell */}

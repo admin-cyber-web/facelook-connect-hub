@@ -5277,6 +5277,7 @@ const PersonalizationView = React.memo(({
                 <CirclePage
                   userProfile={profile}
                   currentUserId={userId}
+                  onBack={() => setActiveFeature("Fame")}
                   initialNotificationTarget={initialCircleTarget}
                   onNotificationTargetHandled={clearInitialCircleTarget}
                 />
@@ -5320,6 +5321,7 @@ const PersonalizationView = React.memo(({
                   userId={userId}
                   initialOpenPageId={initialHookPageId}
                   onInitialOpenHandled={clearInitialHookPageId}
+                  onBack={() => setActiveFeature("Fame")}
                 />
               </Suspense>
               </ErrorBoundary>

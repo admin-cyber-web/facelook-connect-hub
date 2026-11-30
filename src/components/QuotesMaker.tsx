@@ -6,7 +6,6 @@ import React, {
 } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  X,
   Upload,
   Share2,
   Send,
@@ -23,6 +22,7 @@ import {
 } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import { requestShareModal } from "../lib/shareModal";
+import GlassBackButton from "./GlassBackButton";
 import { toast } from "sonner";
 import {
   CATEGORIES,
@@ -406,15 +406,19 @@ if (!displayText) return toast.error("Select a quote first!");
 
       {/* Header */}
       <div
-        className="flex items-center justify-between px-4 py-3 border-b border-white/10 shrink-0"
-        style={{ background: "rgba(8,0,18,0.98)" }}
+        className="flex items-center justify-between gap-3 px-4 pb-3 border-b border-white/10 shrink-0"
+        style={{
+          background: "rgba(8,0,18,0.98)",
+          paddingTop: "calc(env(safe-area-inset-top, 0px) + 12px)",
+        }}
       >
-        <button
-          onClick={onClose}
-          className="w-9 h-9 rounded-full flex items-center justify-center bg-white/10 active:scale-90 transition-transform"
-        >
-          <X size={18} className="text-white" />
-        </button>
+        <GlassBackButton
+          onClick={() => {
+            if (onClose) onClose();
+            else if (typeof window !== "undefined" && window.history.length > 1) window.history.back();
+          }}
+          label="Back from Quotes Maker"
+        />
 
         <span className="text-white font-black text-base tracking-wide">
           ✨ Quotes Maker
