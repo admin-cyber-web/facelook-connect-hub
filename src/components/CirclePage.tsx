@@ -1,4 +1,5 @@
 ﻿import { useState, useEffect, useRef, useCallback, memo } from "react";
+import { createPortal } from "react-dom";
 import { supabase } from "../lib/supabaseClient";
 import { smartTime } from "../lib/timeAgo";
 import { useOnlineUsers } from "../context/OnlineUsersContext";
@@ -625,6 +626,9 @@ const [uploadingChatMedia, setUploadingChatMedia] = useState(false);
   const postsScrollRef = useRef<HTMLDivElement>(null);
   // Menu dropdown
   const [showMenuDropdown, setShowMenuDropdown] = useState(false);
+  // Dropdown is portaled to <body>, so keep its viewport coords here
+  const [menuAnchor, setMenuAnchor] = useState<{ top: number; right: number } | null>(null);
+  const menuBtnRef = useRef<HTMLButtonElement>(null);
   // Description expand
   const [descExpanded, setDescExpanded] = useState(false);
 
@@ -637,6 +641,54 @@ const [uploadingChatMedia, setUploadingChatMedia] = useState(false);
 
   const canModerate = currentRole === "admin" || currentRole === "moderator";
   const canAdmin = currentRole === "admin";
+
+  // ═══ Circle menu (… Menu dropdown) ═══════════════════════════════════
+  // The dropdown is rendered in a portal on <body> with a very high z-index:
+  // the app shell renders CirclePage inside `main.relative.z-10` while the app
+  // header is `sticky z-[100]`, so a dropdown living inside the page was
+  // painted underneath the header and its taps were swallowed there.
+  const positionMenu = useCallback(() => {
+    const rect = menuBtnRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    setMenuAnchor({
+      top: Math.round(rect.bottom + 8),
+      right: Math.round(Math.max(12, window.innerWidth - rect.right)),
+    });
+  }, []);
+
+  const toggleMenu = useCallback(() => {
+    if (showMenuDropdown) {
+      setShowMenuDropdown(false);
+      return;
+    }
+    positionMenu();
+    setShowMenuDropdown(true);
+  }, [showMenuDropdown, positionMenu]);
+
+  useEffect(() => {
+    if (!showMenuDropdown) return;
+    const reposition = () => positionMenu();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setShowMenuDropdown(false);
+    };
+    window.addEventListener("resize", reposition);
+    window.addEventListener("scroll", reposition, true);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("resize", reposition);
+      window.removeEventListener("scroll", reposition, true);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [showMenuDropdown, positionMenu]);
+
+  // Post Approval is a moderation-only view: never leave a regular member on it
+  // (role can change live via realtime member updates).
+  useEffect(() => {
+    if (!canModerate && groupTab === "review") {
+      setGroupTab("posts");
+      setShowMenuDropdown(false);
+    }
+  }, [canModerate, groupTab]);
 
   // Original circle creator — has supreme authority over all members including other admins
   const isCreator = selectedGroup?.created_by === currentUserId;
@@ -2543,7 +2595,8 @@ const sendComment = async () => {
         </div>
 
         {/* â”€â”€ COMPACT NAV BAR â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
-        <div className="px-3 pb-2 sticky top-0 z-20 pt-1" style={{ background: "#090a0f" }}>
+        {/* Sticks just below the 50px app header instead of underneath it */}
+        <div className="px-3 pb-2 sticky top-[50px] z-20 pt-1" style={{ background: "#090a0f" }}>
           <div className="flex items-center rounded-2xl border border-white/[0.08] px-2 py-1.5 gap-2"
             style={{ background: "rgba(255,255,255,0.04)", backdropFilter: "blur(20px)" }}>
             {/* Posts — always visible primary tab */}
@@ -2575,7 +2628,11 @@ const sendComment = async () => {
             {/* Menu / Options button */}
             <div className="relative">
               <button
-                onClick={() => setShowMenuDropdown(v => !v)}
+                ref={menuBtnRef}
+                type="button"
+                onClick={toggleMenu}
+                aria-haspopup="menu"
+                aria-expanded={showMenuDropdown}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[12px] font-black transition-all relative border ${
                   showMenuDropdown ? "text-[#090a0f] border-transparent" : "text-gray-300 border-white/10"
                 }`}
@@ -2593,28 +2650,48 @@ const sendComment = async () => {
                 )}
               </button>
 
-              {/* Dropdown */}
-              {showMenuDropdown && (
+              {/* Dropdown — portaled to <body> so no ancestor stacking context
+                  (sticky header, `main` z-10) can clip it or eat its taps. */}
+              {showMenuDropdown && createPortal(
                 <>
-                  <div className="fixed inset-0 z-30" onClick={() => setShowMenuDropdown(false)} />
                   <div
-                    className="absolute right-0 top-full mt-2 w-52 rounded-2xl border border-white/[0.10] overflow-hidden z-40 shadow-2xl"
-                    style={{ background: "rgba(13,14,22,0.97)", backdropFilter: "blur(24px)" }}
+                    className="fixed inset-0 z-[1290]"
+                    style={{ touchAction: "none" }}
+                    onPointerDown={() => setShowMenuDropdown(false)}
+                  />
+                  <div
+                    role="menu"
+                    aria-label="Circle sections"
+                    className="fixed z-[1300] w-64 rounded-2xl border border-white/[0.10] overflow-y-auto shadow-2xl"
+                    style={{
+                      top: menuAnchor?.top ?? 64,
+                      right: menuAnchor?.right ?? 16,
+                      maxHeight: menuAnchor
+                        ? `calc(100vh - ${menuAnchor.top}px - 96px)`
+                        : undefined,
+                      overscrollBehavior: "contain",
+                      background: "rgba(13,14,22,0.98)",
+                      backdropFilter: "blur(24px)",
+                    }}
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onClick={(event) => event.stopPropagation()}
                   >
                     {([
                       canModerate && { id: "review" as const, icon: Eye, label: "Post Approval", badge: pendingPosts.length > 0 ? pendingPosts.length : 0, desc: "Review pending posts" },
-                      { id: "chat" as const, icon: MessageCircle, label: "Chat", badge: 0, desc: "Group chat" },
-                      { id: "members" as const, icon: Users, label: canModerate ? "Admin" : "Members", badge: newMemberCount > 0 && canModerate ? newMemberCount : 0, desc: canModerate ? "Manage members & roles" : "View members" },
+                      isMember && { id: "chat" as const, icon: MessageCircle, label: "Chat", badge: 0, desc: "Group chat" },
+                      isMember && { id: "members" as const, icon: Users, label: canModerate ? "Admin" : "Members", badge: newMemberCount > 0 && canModerate ? newMemberCount : 0, desc: canModerate ? "Manage members & roles" : "View members" },
                       { id: "about" as const, icon: Shield, label: "About & Settings", badge: 0, desc: "Info, rules, leave group" },
                     ].filter(Boolean) as { id: GroupTab; icon: any; label: string; badge: number; desc: string }[]).map(item => (
                       <button
                         key={item.id}
+                        type="button"
+                        role="menuitem"
                         onClick={() => {
                           setGroupTab(item.id);
                           if (item.id === "members") setNewMemberCount(0);
                           setShowMenuDropdown(false);
                         }}
-                        className="w-full flex items-center gap-3 px-4 py-3 text-left border-b border-white/[0.06] last:border-0 active:bg-white/10 transition-colors relative"
+                        className="w-full flex items-center gap-3 px-4 py-3 text-left border-b border-white/[0.06] last:border-0 active:bg-white/10 transition-colors relative cursor-pointer touch-manipulation"
                         style={groupTab === item.id ? { background: "rgba(0,240,255,0.07)" } : {}}
                       >
                         <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${groupTab === item.id ? "text-[#00F0FF]" : "text-white/50"}`}
@@ -2633,7 +2710,8 @@ const sendComment = async () => {
                       </button>
                     ))}
                   </div>
-                </>
+                </>,
+                document.body,
               )}
             </div>
           </div>
