@@ -57,10 +57,20 @@ async function markOn(size, ratio) {
     .toBuffer();
 }
 
-async function tile(size, ratio) {
+// shape the tile: "square" (full bleed, for Play/adaptive) or "rounded"
+async function shaped(buf, size, shape) {
+  if (shape !== "rounded") return buf;
+  const radius = Math.round(size * 0.26);
+  const mask = Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><rect x="0" y="0" width="${size}" height="${size}" rx="${radius}" ry="${radius}" fill="#fff"/></svg>`,
+  );
+  return sharp(buf).composite([{ input: mask, blend: "dest-in" }]).png().toBuffer();
+}
+
+async function tile(size, ratio, shape = "square") {
   const bg = await sharp(Buffer.from(darkBg(size))).png().toBuffer();
   const mark = await markOn(size, ratio);
-  return sharp(bg).composite([{ input: mark }]).png().toBuffer();
+  return shaped(await sharp(bg).composite([{ input: mark }]).png().toBuffer(), size, shape);
 }
 
 async function roundTile(size, ratio) {
@@ -78,16 +88,20 @@ const webDir = path.join(root, "public/icons");
 await mkdir(webDir, { recursive: true });
 
 const web = [
-  ["icon-1024.png", 1024, 0.74],
-  ["icon-512.png", 512, 0.74],
-  ["icon-192.png", 192, 0.74],
-  ["icon-maskable-512.png", 512, 0.58],
-  ["apple-touch-icon-180.png", 180, 0.74],
-  ["favicon-32.png", 32, 0.86],
-  ["favicon-16.png", 16, 0.9],
+  // Play Store master: full bleed square, Google applies its own mask
+  ["icon-1024.png", 1024, 0.74, "square"],
+  // in-app / PWA / bookmark icons look better as a rounded tile
+  ["icon-512.png", 512, 0.76, "rounded"],
+  ["icon-192.png", 192, 0.76, "rounded"],
+  // maskable must stay full bleed or the launcher crop eats the mark
+  ["icon-maskable-512.png", 512, 0.58, "square"],
+  // iOS rounds the tile itself and renders transparency as black
+  ["apple-touch-icon-180.png", 180, 0.74, "square"],
+  ["favicon-32.png", 32, 0.88, "rounded"],
+  ["favicon-16.png", 16, 0.92, "rounded"],
 ];
-for (const [file, size, ratio] of web) {
-  await sharp(await tile(size, ratio)).toFile(path.join(webDir, file));
+for (const [file, size, ratio, shape] of web) {
+  await sharp(await tile(size, ratio, shape)).toFile(path.join(webDir, file));
 }
 
 // Open Graph / in-app logo: dark tile + wordmark lockup
@@ -107,7 +121,7 @@ const densities = [
 ];
 for (const [dpi, legacy, adaptive] of densities) {
   const dir = path.join(root, "android/app/src/main/res", `mipmap-${dpi}`);
-  await sharp(await tile(legacy, 0.78)).toFile(path.join(dir, "ic_launcher.png"));
+  await sharp(await tile(legacy, 0.8, "rounded")).toFile(path.join(dir, "ic_launcher.png"));
   await sharp(await roundTile(legacy, 0.72)).toFile(path.join(dir, "ic_launcher_round.png"));
   await sharp(await markOn(adaptive, 0.58)).toFile(path.join(dir, "ic_launcher_foreground.png"));
 }
