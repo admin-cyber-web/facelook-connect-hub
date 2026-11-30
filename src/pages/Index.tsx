@@ -961,68 +961,64 @@ const LightModeStyles = () => (
   `}</style>
 );
 
-// Aurora color map for SettingRow icon containers
-const AURORA_COLORS: Record<string, { bg: string; border: string; color: string }> = {
-  violet:  { bg: "rgba(139,92,246,0.15)",  border: "rgba(139,92,246,0.28)",  color: "#c4b5fd" },
-  pink:    { bg: "rgba(236,72,153,0.15)",  border: "rgba(236,72,153,0.28)",  color: "#f9a8d4" },
-  amber:   { bg: "rgba(245,158,11,0.15)",  border: "rgba(245,158,11,0.28)",  color: "#fcd34d" },
-  emerald: { bg: "rgba(16,185,129,0.15)",  border: "rgba(16,185,129,0.28)",  color: "#6ee7b7" },
-  sky:     { bg: "rgba(56,189,248,0.15)",  border: "rgba(56,189,248,0.28)",  color: "#7dd3fc" },
-  slate:   { bg: "rgba(148,163,184,0.1)",  border: "rgba(148,163,184,0.2)",  color: "#cbd5e1" },
-  red:     { bg: "rgba(239,68,68,0.12)",   border: "rgba(239,68,68,0.22)",   color: "#fca5a5" },
+// Pearl light palette for SettingRow icon containers
+const PEARL_COLORS: Record<string, { bg: string; color: string }> = {
+  violet:  { bg: "rgba(109,74,255,0.09)",  color: "#6D4AFF" },
+  pink:    { bg: "rgba(219,39,119,0.09)",  color: "#DB2777" },
+  amber:   { bg: "rgba(180,83,9,0.10)",    color: "#B45309" },
+  emerald: { bg: "rgba(4,120,87,0.10)",    color: "#047857" },
+  sky:     { bg: "rgba(3,105,161,0.10)",   color: "#0369A1" },
+  slate:   { bg: "rgba(71,85,105,0.09)",   color: "#475569" },
+  lime:    { bg: "rgba(101,163,13,0.12)",  color: "#65A30D" },
+  red:     { bg: "rgba(220,38,38,0.09)",   color: "#DC2626" },
 };
 
 const SettingRow = ({ icon, title, desc, color = "violet", onClick, right }: any) => {
-  const c = AURORA_COLORS[color] ?? AURORA_COLORS.violet;
+  const c = PEARL_COLORS[color] ?? PEARL_COLORS.violet;
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={!onClick}
-      className="w-full flex items-center justify-between px-4 py-3.5 rounded-2xl transition-all active:scale-[0.98] group disabled:pointer-events-none text-left"
-      style={{ background: "transparent" }}
-      onMouseEnter={(e) => { if (onClick) (e.currentTarget as HTMLElement).style.background = "rgba(255,255,255,0.04)"; }}
-      onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.background = "transparent"; }}
+      className="w-full flex items-center justify-between px-4 py-[11px] transition-colors active:scale-[0.985] group disabled:pointer-events-none text-left hover:bg-[#F5F4F0]"
     >
-      <div className="flex items-center gap-3.5">
+      <div className="flex items-center gap-3 min-w-0">
         <div
-          className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
-          style={{ background: c.bg, border: `1px solid ${c.border}`, color: c.color }}
+          className="w-9 h-9 rounded-[11px] flex items-center justify-center shrink-0"
+          style={{ background: c.bg, color: c.color }}
         >
           {icon}
         </div>
-        <div className="text-left">
-          <p className="text-[13px] font-semibold text-white leading-tight">{title}</p>
-          <p className="text-[11px] text-white/80 font-medium mt-0.5 leading-tight">{desc}</p>
+        <div className="text-left min-w-0">
+          <p className="text-[13px] font-semibold text-[#171821] leading-tight">{title}</p>
+          <p className="text-[10.5px] text-[#8b8b97] font-medium mt-0.5 leading-tight">{desc}</p>
         </div>
       </div>
       <div className="ml-3 shrink-0">
         {right ?? (
-          <ChevronRight size={15} className="text-white/65 group-hover:text-white transition-colors" />
+          <ChevronRight size={15} className="text-[#c9c8c2] group-hover:text-[#8a8994] transition-colors" />
         )}
       </div>
     </button>
   );
 };
 
-// Aurora glow toggle switch
+// Pearl switch
 const Toggle = ({ on, onToggle }: { on: boolean; onToggle: () => void }) => (
   <button
     type="button"
     onClick={(e) => { e.stopPropagation(); onToggle(); }}
+    aria-pressed={on}
     className="relative shrink-0 transition-all duration-300 active:scale-95"
     style={{
-      width: 44, height: 24, borderRadius: 12,
-      background: on
-        ? "linear-gradient(135deg, #8B5CF6, #EC4899)"
-        : "rgba(255,255,255,0.1)",
-      border: on ? "1px solid rgba(139,92,246,0.5)" : "1px solid rgba(255,255,255,0.15)",
-      boxShadow: on ? "0 0 14px rgba(139,92,246,0.4)" : "none",
+      width: 42, height: 24, borderRadius: 12,
+      background: on ? "#171821" : "#E3E2DD",
+      border: "1px solid transparent",
     }}
   >
     <div
-      className="absolute top-[3px] w-[18px] h-[18px] bg-white rounded-full shadow-md transition-all duration-300"
-      style={{ left: on ? 22 : 3 }}
+      className="absolute top-[3px] w-[18px] h-[18px] bg-white rounded-full shadow-[0_1px_3px_rgba(0,0,0,0.25)] transition-all duration-300"
+      style={{ left: on ? 21 : 3 }}
     />
   </button>
 );
@@ -3496,7 +3492,7 @@ result = await supabase
     );
   };
 
-  // ── Settings: Main view (Aurora Glass redesign) ──────────────────────────
+  // ── Settings: Main view (Pearl Light Studio) ─────────────────────────────
 
 // ── PersonalizationView ──────────────────────────────────────────────────────
 interface PersonalizationViewProps {
@@ -3695,146 +3691,137 @@ const PersonalizationView = React.memo(({
 });
 
   const MainSettingsView = () => {
-    // Inner section wrapper with numbered header
-    const AuroraSection = ({
-      number, title, children,
-    }: { number: string; title: string; children: React.ReactNode }) => (
-      <div
-        className="rounded-xl overflow-hidden backdrop-blur-md"
-        style={{
-          background: "rgba(0,0,0,0.4)",
-          border: "1px solid rgba(255,255,255,0.1)",
-        }}
+    // Light grouped card with a numbered section header
+    const PearlSection = ({
+      number, title, children, tone = "light",
+    }: { number: string; title: string; children: React.ReactNode; tone?: "light" | "danger" }) => (
+      <section
+        className={`overflow-hidden rounded-[22px] border ${
+          tone === "danger"
+            ? "border-[#F0D9D6] bg-[#FDF6F5]"
+            : "border-[#E7E5DE]/90 bg-white shadow-[0_10px_30px_-22px_rgba(24,24,33,0.45)]"
+        }`}
       >
-        {/* Section header row */}
-        <div className="flex items-center gap-3 px-5 pt-4 pb-1">
-          <span
-            className="text-[11px] font-black shrink-0"
-            style={{ background: "linear-gradient(135deg,#DC2626,#F87171)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}
-          >
+        <div className="flex items-center gap-2 px-4 pt-3.5 pb-0.5">
+          <span className={`text-[9px] font-black tracking-[0.2em] ${tone === "danger" ? "text-[#E2645A]" : "text-[#b6b4aa]"}`}>
             {number}
           </span>
-          <div className="h-px flex-1" style={{ background: "linear-gradient(90deg,rgba(220,38,38,0.35),transparent)" }} />
-          <span className="text-[10px] font-black uppercase tracking-[0.12em] shrink-0" style={{ color: "#DC2626", textShadow: "0 0 12px rgba(220,38,38,0.45)" }}>{title}</span>
+          <span className={`text-[9.5px] font-bold uppercase tracking-[0.16em] ${tone === "danger" ? "text-[#C4635A]" : "text-[#92909a]"}`}>
+            {title}
+          </span>
         </div>
-        <div className="pb-2">{children}</div>
-      </div>
+        <div className={`pb-1 ${tone === "danger" ? "divide-y divide-[#F6E4E1]" : "divide-y divide-[#F0EEE8]"}`}>
+          {children}
+        </div>
+      </section>
     );
 
+    const quickActions = [
+      { label: t("Edit Profile", "प्रोफ़ाइल"), icon: "✏️", action: () => setSettingsView("personal") },
+      { label: darkMode ? t("Light Mode", "लाइट") : t("Dark Mode", "डार्क"), icon: darkMode ? "☀️" : "🌙", action: () => toggleDarkMode(!darkMode) },
+      { label: lang === "en" ? "हिंदी" : "English", icon: "🌐", action: toggleLang },
+    ];
+
     return (
-      <div className="relative">
-        <div className="relative z-10 max-w-[720px] mx-auto px-4 pt-5 pb-6 space-y-4">
+      <div
+        className="relative min-h-screen w-full"
+        style={{
+          background:
+            "radial-gradient(760px 420px at 10% -6%, rgba(129,140,248,0.16), transparent 60%), radial-gradient(620px 380px at 100% 12%, rgba(251,191,36,0.14), transparent 62%), #F4F3EE",
+          paddingTop: "env(safe-area-inset-top, 0px)",
+        }}
+      >
+        <div className="relative z-10 mx-auto max-w-[720px] px-4 pb-24 pt-4 space-y-4">
 
           {/* ── Page header ──────────────────────── */}
-          <div className="flex items-center gap-3 mb-2">
+          <header className="flex items-center gap-3 px-1 pb-1">
             <button
               onClick={() => setActiveFeature("Fame")}
               aria-label={t("Back", "वापस")}
-              className="w-9 h-9 rounded-2xl flex items-center justify-center transition-all active:scale-90 shrink-0"
-              style={{ background: "rgba(0,0,0,0.4)", border: "1px solid rgba(255,255,255,0.12)" }}
+              className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-[#E4E2DB] bg-white text-[#3d3d4a] shadow-[0_7px_18px_-12px_rgba(24,24,33,0.6)] transition active:scale-90"
             >
-              <ArrowLeft size={16} className="text-white" />
+              <ArrowLeft size={17} />
             </button>
-            <div className="min-w-0">
-              <h1 className="text-[22px] font-black tracking-tight leading-none" style={{ color: "#DC2626", textShadow: "0 0 16px rgba(220,38,38,0.4)" }}>
+            <div className="min-w-0 flex-1">
+              <p className="text-[9px] font-bold uppercase tracking-[0.28em] text-[#a8a6a0]">
+                {t("Your account", "आपका खाता")}
+              </p>
+              <h1 className="text-[26px] font-black leading-tight tracking-[-0.02em] text-[#171821]">
                 {t("Settings", "सेटिंग्स")}
               </h1>
-              <p className="text-[11px] text-white/80 font-medium mt-1.5">
-                {t("Manage your account & preferences", "खाता और प्राथमिकताएं")}
-              </p>
             </div>
-          </div>
+            <span className="rounded-full border border-[#E4E2DB] bg-white px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-[0.14em] text-[#6f6e78] shadow-sm">
+              v2.0
+            </span>
+          </header>
 
           {/* ── Profile card ─────────────────────── */}
           <motion.div
-            initial={{ opacity: 0, y: 14 }}
+            initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.38 }}
-            className="rounded-xl overflow-hidden backdrop-blur-md"
-            style={{
-              background: "rgba(0,0,0,0.4)",
-              border: "1px solid rgba(255,255,255,0.1)",
-              backdropFilter: "blur(16px)",
-              WebkitBackdropFilter: "blur(16px)",
-            }}
+            transition={{ duration: 0.32 }}
+            className="overflow-hidden rounded-[26px] border border-white bg-white p-4 shadow-[0_18px_45px_-30px_rgba(24,24,33,0.55)]"
           >
-            {/* Gradient accent bar */}
-            <div className="h-[2px]" style={{ background: "linear-gradient(90deg,#8B5CF6,#EC4899,#F59E0B)" }} />
+            <div className="flex items-center gap-3.5">
+              <ActiveStatusAvatar
+                src={profile.avatar_url}
+                name={profile.full_name || userEmail}
+                size={58}
+                online={onlineUserIds.has(userId)}
+              />
 
-            <div className="p-5">
-              <div className="flex items-center gap-4">
-                {/* Avatar */}
-                <div className="relative shrink-0">
-                  <ActiveStatusAvatar
-                    src={profile.avatar_url}
-                    name={profile.full_name || userEmail}
-                    size={60}
-                    online={onlineUserIds.has(userId)}
-                  />
-                </div>
-
-                {/* Name / username / bio */}
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <p className="font-black text-white text-[15px] leading-tight truncate">
-                      {profile.full_name || t("Your Name", "आपका नाम")}
-                    </p>
-                    <span
-                      className="text-[9px] font-black shrink-0 px-1.5 py-[2px] rounded-full"
-                      style={{ color: "#F59E0B", background: "rgba(245,158,11,0.1)", border: "1px solid rgba(245,158,11,0.22)" }}
-                    >
-                      ✦ Member
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-white/80 font-medium mt-0.5">
-                    @{profile.username || userEmail.split("@")[0]}
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <p className="font-black text-[#171821] text-[15px] leading-tight truncate">
+                    {profile.full_name || t("Your Name", "आपका नाम")}
                   </p>
-                  {profile.bio ? (
-                    <p className="text-[10px] text-white/80 mt-1 line-clamp-1">{profile.bio}</p>
-                  ) : (
-                    <button
-                      onClick={() => setSettingsView("personal")}
-                      className="text-[10px] mt-1 font-semibold"
-                      style={{ color: "rgba(139,92,246,0.6)" }}
-                    >
-                      + {t("Add bio", "बायो जोड़ें")}
-                    </button>
-                  )}
-                </div>
-
-                {/* Edit profile button */}
-                <button
-                  onClick={() => setSettingsView("personal")}
-                  className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-all active:scale-90"
-                  style={{ background: "rgba(139,92,246,0.12)", border: "1px solid rgba(139,92,246,0.22)" }}
-                >
-                  <UserRound size={15} style={{ color: "#a78bfa" }} />
-                </button>
-              </div>
-
-              {/* Quick-action row */}
-              <div className="flex gap-2 mt-4">
-                {[
-                  { label: t("Edit Profile", "प्रोफ़ाइल"), emoji: "✏️", action: () => setSettingsView("personal") },
-                  { label: darkMode ? t("Light Mode", "लाइट") : t("Dark Mode", "डार्क"), emoji: darkMode ? "☀️" : "🌙", action: () => toggleDarkMode(!darkMode) },
-                  { label: lang === "en" ? "हिंदी" : "English", emoji: "🌐", action: toggleLang },
-                ].map((a) => (
-                  <button
-                    key={a.label}
-                    onClick={a.action}
-                    className="flex-1 flex flex-col items-center gap-1.5 py-3 rounded-2xl transition-all active:scale-95"
-                    style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.07)" }}
+                  <span
+                    className="text-[9px] font-black shrink-0 px-1.5 py-[2px] rounded-full"
+                    style={{ color: "#8A6A12", background: "rgba(245,158,11,0.14)" }}
                   >
-                    <span className="text-[17px] leading-none">{a.emoji}</span>
-                    <span className="text-[9.5px] font-bold text-white/85 text-center leading-tight">{a.label}</span>
+                    ✦ Member
+                  </span>
+                </div>
+                <p className="text-[11px] text-[#8b8b97] font-medium mt-0.5">
+                  @{profile.username || userEmail.split("@")[0]}
+                </p>
+                {profile.bio ? (
+                  <p className="text-[10px] text-[#aaa9b1] mt-1 line-clamp-1">{profile.bio}</p>
+                ) : (
+                  <button
+                    onClick={() => setSettingsView("personal")}
+                    className="text-[10px] mt-1 font-semibold text-[#6D4AFF]"
+                  >
+                    + {t("Add bio", "बायो जोड़ें")}
                   </button>
-                ))}
+                )}
               </div>
+
+              <button
+                onClick={() => setSettingsView("personal")}
+                aria-label={t("Edit profile", "प्रोफ़ाइल संपादित करें")}
+                className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#171821] text-white shadow-[0_10px_20px_-12px_rgba(23,24,33,0.9)] transition active:scale-90"
+              >
+                <UserRound size={15} />
+              </button>
+            </div>
+
+            <div className="mt-4 flex gap-2">
+              {quickActions.map((a) => (
+                <button
+                  key={a.label}
+                  onClick={a.action}
+                  className="flex-1 flex flex-col items-center gap-1.5 py-2.5 rounded-2xl border border-[#EDEBE5] bg-[#FAF9F6] text-[#55545f] transition-all active:scale-95 hover:border-[#dcdad2]"
+                >
+                  <span className="text-[15px] leading-none">{a.icon}</span>
+                  <span className="text-[9.5px] font-bold text-center leading-tight">{a.label}</span>
+                </button>
+              ))}
             </div>
           </motion.div>
 
           {/* ── 01 · Marketplace & Orders ────────── */}
-          <AuroraSection number="01" title={t("Marketplace & Orders", "मार्केटप्लेस और ऑर्डर")}>
+          <PearlSection number="01" title={t("Marketplace & Orders", "मार्केटप्लेस और ऑर्डर")}>
             {isAppAdmin && (
               <SettingRow
                 icon={<Store size={16} />}
@@ -3851,40 +3838,43 @@ const PersonalizationView = React.memo(({
               color="sky"
               onClick={() => setSettingsView("orders")}
             />
-          </AuroraSection>
+          </PearlSection>
 
           {/* ── 02 · Appearance ──────────────────── */}
-          <AuroraSection number="02" title={t("Appearance & Theme", "रूप और थीम")}>
-            <div className="flex gap-2.5 px-4 pb-1">
+          <PearlSection number="02" title={t("Appearance & Theme", "रूप और थीम")}>
+            <div className="flex gap-2 px-4 py-3">
               <button
                 onClick={() => toggleDarkMode(true)}
-                className="flex-1 h-[68px] rounded-2xl flex flex-col items-center justify-center gap-2 transition-all active:scale-95"
+                aria-pressed={darkMode}
+                className="flex-1 h-[64px] rounded-[16px] flex flex-col items-center justify-center gap-1.5 border transition-all active:scale-95"
                 style={{
-                  background: darkMode ? "rgba(139,92,246,0.14)" : "rgba(255,255,255,0.04)",
-                  border: darkMode ? "1.5px solid rgba(139,92,246,0.4)" : "1px solid rgba(255,255,255,0.07)",
-                  boxShadow: darkMode ? "0 0 20px rgba(139,92,246,0.15)" : "none",
+                  background: darkMode ? "#171821" : "#FAF9F6",
+                  borderColor: darkMode ? "#171821" : "#E7E5DE",
+                  color: darkMode ? "#ffffff" : "#55545f",
                 }}
               >
-                <span className="text-xl">🌙</span>
-                <span className="text-[10px] font-black text-white/90 uppercase tracking-wider">{t("Dark", "डार्क")}</span>
+                <Moon size={16} />
+                <span className="text-[9px] font-black uppercase tracking-[0.14em]">{t("Dark", "डार्क")}</span>
               </button>
               <button
                 onClick={() => toggleDarkMode(false)}
-                className="flex-1 h-[68px] rounded-2xl flex flex-col items-center justify-center gap-2 transition-all active:scale-95"
+                aria-pressed={!darkMode}
+                className="flex-1 h-[64px] rounded-[16px] flex flex-col items-center justify-center gap-1.5 border transition-all active:scale-95"
                 style={{
-                  background: !darkMode ? "rgba(245,158,11,0.12)" : "rgba(255,255,255,0.04)",
-                  border: !darkMode ? "1.5px solid rgba(245,158,11,0.38)" : "1px solid rgba(255,255,255,0.07)",
-                  boxShadow: !darkMode ? "0 0 20px rgba(245,158,11,0.12)" : "none",
+                  background: !darkMode ? "#ffffff" : "#FAF9F6",
+                  borderColor: !darkMode ? "#d6d3ca" : "#E7E5DE",
+                  color: !darkMode ? "#171821" : "#55545f",
+                  boxShadow: !darkMode ? "0 6px 16px -12px rgba(24,24,33,0.5)" : "none",
                 }}
               >
-                <span className="text-xl">☀️</span>
-                <span className="text-[10px] font-black text-white/90 uppercase tracking-wider">{t("Light", "लाइट")}</span>
+                <Sun size={16} />
+                <span className="text-[9px] font-black uppercase tracking-[0.14em]">{t("Light", "लाइट")}</span>
               </button>
             </div>
-          </AuroraSection>
+          </PearlSection>
 
           {/* ── 03 · Account & Security ──────────── */}
-          <AuroraSection number="03" title={t("Account & Security", "खाता और सुरक्षा")}>
+          <PearlSection number="03" title={t("Account & Security", "खाता और सुरक्षा")}>
             <SettingRow
               icon={<User size={16} />}
               title={t("Personal Info", "व्यक्तिगत जानकारी")}
@@ -3898,7 +3888,7 @@ const PersonalizationView = React.memo(({
               desc={resetSent ? t("Email sent! Check inbox", "ईमेल भेज दिया!") : t("Send reset link to email", "रीसेट लिंक भेजें")}
               color={resetSent ? "emerald" : "amber"}
               onClick={resetSent ? undefined : handlePasswordReset}
-              right={resetSent ? <CheckCircle size={15} className="text-emerald-400" /> : undefined}
+              right={resetSent ? <CheckCircle size={15} className="text-emerald-600" /> : undefined}
             />
             <SettingRow
               icon={<Languages size={16} />}
@@ -3908,16 +3898,16 @@ const PersonalizationView = React.memo(({
               onClick={toggleLang}
               right={
                 <div className="flex items-center gap-2">
-                  <span className={`text-[10px] font-black ${lang === "en" ? "text-white" : "text-white/30"}`}>EN</span>
+                  <span className={`text-[10px] font-black ${lang === "en" ? "text-[#171821]" : "text-[#c9c8c2]"}`}>EN</span>
                   <Toggle on={lang === "hi"} onToggle={toggleLang} />
-                  <span className={`text-[10px] font-black ${lang === "hi" ? "text-white" : "text-white/30"}`}>HI</span>
+                  <span className={`text-[10px] font-black ${lang === "hi" ? "text-[#171821]" : "text-[#c9c8c2]"}`}>HI</span>
                 </div>
               }
             />
-          </AuroraSection>
+          </PearlSection>
 
           {/* ── 04 · Personalization ─────────────── */}
-          <AuroraSection number="04" title={t("Personalization", "वैयक्तिकरण")}>
+          <PearlSection number="04" title={t("Personalization", "वैयक्तिकरण")}>
             <SettingRow
               icon={<Sparkles size={16} />}
               title={t("Interests & Discovery", "रुचियां और खोज")}
@@ -3925,10 +3915,10 @@ const PersonalizationView = React.memo(({
               color="violet"
               onClick={() => setSettingsView("personalization")}
             />
-          </AuroraSection>
+          </PearlSection>
 
           {/* ── 05 · Privacy ─────────────────────── */}
-          <AuroraSection number="05" title={t("Privacy & Visibility", "गोपनीयता")}>
+          <PearlSection number="05" title={t("Privacy & Visibility", "गोपनीयता")}>
             <SettingRow
               icon={<Lock size={16} />}
               title={t("Profile Lock", "प्रोफ़ाइल लॉक")}
@@ -3968,10 +3958,10 @@ const PersonalizationView = React.memo(({
               color="slate"
               onClick={() => setSettingsView("blocklist")}
             />
-          </AuroraSection>
+          </PearlSection>
 
           {/* ── 06 · Resources & Support ─────────── */}
-          <AuroraSection number="06" title={t("Resources & Support", "सहायता और जानकारी")}>
+          <PearlSection number="06" title={t("Resources & Support", "सहायता और जानकारी")}>
             <SettingRow
               icon={<Shield size={16} />}
               title={t("Privacy Policy", "गोपनीयता नीति")}
@@ -4000,7 +3990,7 @@ const PersonalizationView = React.memo(({
               color="pink"
               onClick={() => setSettingsView("contact")}
             />
-{isAppAdmin && (
+            {isAppAdmin && (
               <SettingRow
                 icon={<BookOpen size={16} />}
                 title={t("Flicks Guide", "फ्लिक्स गाइड")}
@@ -4009,100 +3999,70 @@ const PersonalizationView = React.memo(({
                 onClick={() => setShowFlicksGuide(true)}
               />
             )}
-          </AuroraSection>
+          </PearlSection>
 
           {/* ── 07 · Danger Zone ─────────────────── */}
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.15 }}
-            className="rounded-xl overflow-hidden backdrop-blur-md"
-            style={{
-              background: "rgba(0,0,0,0.4)",
-              border: "1px solid rgba(255,255,255,0.1)",
-              backdropFilter: "blur(16px)",
-              WebkitBackdropFilter: "blur(16px)",
-            }}
-          >
-            <div className="flex items-center gap-3 px-5 pt-4 pb-1">
-              <span className="text-[11px] font-black text-red-500">07</span>
-              <div className="h-px flex-1" style={{ background: "linear-gradient(90deg,rgba(239,68,68,0.2),transparent)" }} />
-              <div className="flex items-center gap-1.5">
-                <AlertTriangle size={9} className="text-red-400/40" />
-                <span className="text-[10px] font-black text-red-500 uppercase tracking-[0.12em]" style={{ textShadow: "0 0 12px rgba(220,38,38,0.45)" }}>Danger Zone</span>
-              </div>
-            </div>
-            {/* ── Share App ──────────────────────────────────────── */}
-            <div className="px-4 pb-3">
-              <button
-                onClick={(event) =>
-                  requestShareModal(
-                    {
-                      id: "flicks-india",
-                      title: "Flicks India",
-                      content: "Flicks India par aao! India ka apna social platform 🇮🇳",
-                      share_url: "https://flicksindia.online",
-                      author: "Flicks India",
-                    },
-                    event.currentTarget,
-                  )
-                }
-                className="w-full flex items-center gap-3.5 p-4 rounded-2xl transition-all active:scale-[0.98] group"
-                style={{ background: "rgba(204,255,0,0.05)", border: "1px solid rgba(204,255,0,0.15)" }}
-              >
-                <div
-                  className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
-                  style={{ background: "rgba(204,255,0,0.1)", border: "1px solid rgba(204,255,0,0.2)" }}
-                >
-                  <Share2 size={15} style={{ color: "#CCFF00" }} />
-                </div>
-                <div className="flex-1 text-left">
-                  <p className="text-[13px] font-semibold" style={{ color: "#CCFF00" }}>{t("Share App", "ऐप शेयर करें")}</p>
-                  <p className="text-[11px] text-white/85 mt-0.5">{t("Invite friends to Flicks India", "दोस्तों को Flicks India पर बुलाएं")}</p>
-                </div>
-                <ChevronRight size={15} className="text-white/20 group-hover:text-white/40 transition-colors shrink-0" />
-              </button>
-            </div>
+          <PearlSection number="07" title={t("Danger Zone", "चेतावनी क्षेत्र")} tone="danger">
+            <button
+              onClick={(event) =>
+                requestShareModal(
+                  {
+                    id: "flicks-india",
+                    title: "Flicks India",
+                    content: "Flicks India par aao! India ka apna social platform 🇮🇳",
+                    share_url: "https://flicksindia.online",
+                    author: "Flicks India",
+                  },
+                  event.currentTarget,
+                )
+              }
+              className="w-full flex items-center gap-3 px-4 py-[11px] text-left transition-colors hover:bg-[#FCEDEA] group"
+            >
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[11px] bg-[#F0F4E3] text-[#65A30D]">
+                <Share2 size={16} />
+              </span>
+              <span className="flex-1 min-w-0">
+                <span className="block text-[13px] font-semibold text-[#171821]">
+                  {t("Share App", "ऐप शेयर करें")}
+                </span>
+                <span className="mt-0.5 block text-[10.5px] text-[#8b8b97]">
+                  {t("Invite friends to Flicks India", "दोस्तों को Flicks India पर बुलाएं")}
+                </span>
+              </span>
+              <ChevronRight size={15} className="shrink-0 text-[#c9c8c2] group-hover:text-[#8a8994]" />
+            </button>
 
-            <div className="px-4 pb-4">
-              <button
-                onClick={() => { setDeleteSubmitted(false); setShowDeleteDialog(true); }}
-                className="w-full flex items-center gap-3.5 p-4 rounded-2xl transition-all active:scale-[0.98] group"
-                style={{ background: "rgba(239,68,68,0.06)", border: "1px solid rgba(239,68,68,0.1)" }}
-              >
-                <div
-                  className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
-                  style={{ background: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.2)" }}
-                >
-                  <Trash2 size={15} className="text-red-400" />
-                </div>
-                <div className="flex-1 text-left">
-                  <p className="text-[13px] font-semibold text-red-400">{t("Delete Account", "खाता हटाएं")}</p>
-                  <p className="text-[11px] text-white/80 mt-0.5">{t("This action cannot be undone", "यह क्रिया पूर्ववत नहीं होगी")}</p>
-                </div>
-                <ChevronRight size={15} className="text-red-400/25 group-hover:text-red-400/50 transition-colors shrink-0" />
-              </button>
-            </div>
-          </motion.div>
+            <button
+              onClick={() => { setDeleteSubmitted(false); setShowDeleteDialog(true); }}
+              className="w-full flex items-center gap-3 px-4 py-[11px] text-left transition-colors hover:bg-[#FCEDEA] group"
+            >
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[11px] bg-[#FBE3DF] text-[#D2544A]">
+                <Trash2 size={16} />
+              </span>
+              <span className="flex-1 min-w-0">
+                <span className="block text-[13px] font-semibold text-[#C04A40]">
+                  {t("Delete Account", "खाता हटाएं")}
+                </span>
+                <span className="mt-0.5 block text-[10.5px] text-[#B08B86]">
+                  {t("This action cannot be undone", "यह क्रिया पूर्ववत नहीं होगी")}
+                </span>
+              </span>
+              <ChevronRight size={15} className="shrink-0 text-[#E0BDB8] group-hover:text-[#D2544A]" />
+            </button>
+          </PearlSection>
 
           {/* ── Sign Out ─────────────────────────── */}
-          <motion.button
-            whileTap={{ scale: 0.97 }}
+          <button
             onClick={handleLogout}
-            className="w-full py-4 rounded-2xl font-black text-[11px] uppercase tracking-[0.12em] flex items-center justify-center gap-2.5 transition-all"
-            style={{
-              background: "rgba(255,255,255,0.04)",
-              border: "1px solid rgba(255,255,255,0.08)",
-              color: "rgba(255,255,255,0.85)",
-            }}
+            className="w-full flex items-center justify-center gap-2 rounded-full border border-[#E2E0D9] bg-white py-3.5 text-[10.5px] font-black uppercase tracking-[0.2em] text-[#55545f] shadow-[0_8px_20px_-16px_rgba(24,24,33,0.5)] transition active:scale-[0.98] hover:border-[#cfcdc5]"
           >
             <LogOut size={14} />
             {t("Sign Out", "साइन आउट")}
-          </motion.button>
+          </button>
 
           <ShowcaseWidget isAdmin={isAppAdmin} userId={userId} lang={lang} />
 
-          <p className="text-center text-[10px] pb-2" style={{ color: "rgba(255,255,255,0.12)" }}>
+          <p className="text-center text-[9.5px] pb-2 tracking-wide text-[#b3b1aa]">
             Flicks India © 2024–2025
           </p>
         </div>
@@ -5349,15 +5309,8 @@ const PersonalizationView = React.memo(({
             {activeFeature === "Settings" && (
               <ErrorBoundary>
               <div
-                className="relative isolate w-full min-h-screen pb-16"
-                style={{
-                  backgroundColor: "#000000",
-                  backgroundImage:
-                    "linear-gradient(rgba(0,0,0,0.55), rgba(0,0,0,0.55)), url('https://flicksindiacdn.b-cdn.net/icon/backgrpound.jpg')",
-                  backgroundSize: "cover",
-                  backgroundPosition: "center",
-                  backgroundAttachment: "fixed",
-                }}
+                className="relative isolate w-full min-h-screen"
+                style={{ backgroundColor: "#0B0B0F" }}
               >
               <AnimatePresence mode="wait">
                 {settingsView === "main" && (
