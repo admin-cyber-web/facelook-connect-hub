@@ -629,6 +629,7 @@ const [uploadingChatMedia, setUploadingChatMedia] = useState(false);
   // Dropdown is portaled to <body>, so keep its viewport coords here
   const [menuAnchor, setMenuAnchor] = useState<{ top: number; right: number } | null>(null);
   const menuBtnRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   // Description expand
   const [descExpanded, setDescExpanded] = useState(false);
 
@@ -671,13 +672,29 @@ const [uploadingChatMedia, setUploadingChatMedia] = useState(false);
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") setShowMenuDropdown(false);
     };
+    // Close on an outside tap WITHOUT a full-screen fixed backdrop: the app's
+    // global interaction isolation (src/lib/globalInteractionIsolation.ts) treats
+    // a fixed viewport-covering element as the "active surface" and sets `inert`
+    // on its siblings — which left this menu visible but unclickable (no pointer
+    // cursor). A capture-phase listener does the same job without triggering it.
+    const onPointerDownOutside = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (!target) return;
+      if (menuRef.current?.contains(target)) return;
+      if (menuBtnRef.current?.contains(target)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setShowMenuDropdown(false);
+    };
     window.addEventListener("resize", reposition);
     window.addEventListener("scroll", reposition, true);
     document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("pointerdown", onPointerDownOutside, true);
     return () => {
       window.removeEventListener("resize", reposition);
       window.removeEventListener("scroll", reposition, true);
       document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("pointerdown", onPointerDownOutside, true);
     };
   }, [showMenuDropdown, positionMenu]);
 
@@ -2651,18 +2668,19 @@ const sendComment = async () => {
               </button>
 
               {/* Dropdown — portaled to <body> so no ancestor stacking context
-                  (sticky header, `main` z-10) can clip it or eat its taps. */}
+                  (sticky header, `main` z-10) can clip it or eat its taps.
+                  Deliberately NO full-screen fixed backdrop: the app's global
+                  interaction isolation treats a fixed viewport-covering node as
+                  the active surface and inerts its siblings, which made this menu
+                  visible but dead to clicks. Outside taps close it via the
+                  document pointerdown listener registered while it is open. */}
               {showMenuDropdown && createPortal(
                 <>
                   <div
-                    className="fixed inset-0 z-[1290]"
-                    style={{ touchAction: "none" }}
-                    onPointerDown={() => setShowMenuDropdown(false)}
-                  />
-                  <div
+                    ref={menuRef}
                     role="menu"
                     aria-label="Circle sections"
-                    className="fixed z-[1300] w-64 rounded-2xl border border-white/[0.10] overflow-y-auto shadow-2xl"
+                    className="fixed z-[1300] w-64 rounded-2xl border border-white/[0.10] overflow-y-auto shadow-2xl pointer-events-auto"
                     style={{
                       top: menuAnchor?.top ?? 64,
                       right: menuAnchor?.right ?? 16,
@@ -2691,8 +2709,12 @@ const sendComment = async () => {
                           if (item.id === "members") setNewMemberCount(0);
                           setShowMenuDropdown(false);
                         }}
-                        className="w-full flex items-center gap-3 px-4 py-3 text-left border-b border-white/[0.06] last:border-0 active:bg-white/10 transition-colors relative cursor-pointer touch-manipulation"
-                        style={groupTab === item.id ? { background: "rgba(0,240,255,0.07)" } : {}}
+                        className="w-full flex items-center gap-3 px-4 py-3 text-left border-b border-white/[0.06] last:border-0 hover:bg-white/[0.06] active:bg-white/10 transition-colors relative cursor-pointer pointer-events-auto touch-manipulation"
+                        style={{
+                          pointerEvents: "auto",
+                          cursor: "pointer",
+                          ...(groupTab === item.id ? { background: "rgba(0,240,255,0.07)" } : {}),
+                        }}
                       >
                         <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${groupTab === item.id ? "text-[#00F0FF]" : "text-white/50"}`}
                           style={{ background: groupTab === item.id ? "rgba(0,240,255,0.12)" : "rgba(255,255,255,0.06)" }}>
