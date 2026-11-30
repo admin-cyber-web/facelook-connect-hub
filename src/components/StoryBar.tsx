@@ -149,6 +149,28 @@ const StoryCommentSheet = ({
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
+  // Auth for the composer. The prop can arrive as `null` for one render (or from
+  // a cached StoryBar fetch) while a session exists, so never render "Log in to
+  // comment" until we have actually asked Supabase who the user is.
+  const [authUserId, setAuthUserId] = useState<string | null>(currentUserId);
+  const [authChecked, setAuthChecked] = useState(Boolean(currentUserId));
+
+  useEffect(() => {
+    if (currentUserId) {
+      setAuthUserId(currentUserId);
+      setAuthChecked(true);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (cancelled) return;
+      setAuthUserId(user?.id ?? null);
+      setAuthChecked(true);
+    })();
+    return () => { cancelled = true; };
+  }, [currentUserId]);
+
   useEffect(() => {
     setTimeout(() => inputRef.current?.focus(), 300);
     (async () => {
@@ -188,40 +210,34 @@ const StoryCommentSheet = ({
   };
 
   const send = async () => {
-    if (!text.trim() || !currentUserId || sending) return;
+    const userId = authUserId ?? currentUserId;
+    if (!text.trim() || !userId || sending) return;
     setSending(true);
     const comment_text = text.trim();
     setText("");
 
-    console.log("[StoryCommentSheet] Insert payload:", {
-      storyId,
-      currentUserId,
-      comment_text,
-      storyOwnerId,
-    });
-
     const { data, error } = await supabase
       .from("story_comments")
-      .insert({ story_id: storyId, user_id: currentUserId, comment_text })
+      .insert({ story_id: storyId, user_id: userId, comment_text })
       .select("id, comment_text, created_at, user_id, profiles(full_name, avatar_url)")
       .single();
 
     if (error) {
       console.error("[StoryCommentSheet] Insert error:", error);
       toast.error("Comment failed: " + error.message);
+      setText(comment_text); // don't lose what the user typed
       setSending(false);
       return;
     }
 
     if (data) {
-      console.log("[StoryCommentSheet] Insert success:", data);
-       setComments(prev => [...prev, data]);
+      setComments(prev => [...prev, data]);
       onCommentPosted();
       setTimeout(() => { listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" }); }, 80);
       // Notification to story owner
-      if (storyOwnerId !== currentUserId) {
+      if (storyOwnerId !== userId) {
         await supabase.from("notifications").insert({
-          notifier_id: storyOwnerId, actor_id: currentUserId,
+          notifier_id: storyOwnerId, actor_id: userId,
           type: "story_comment", entity_id: storyId,
           entity_type: "story", content: "commented on your story", is_read: false,
         });
@@ -302,7 +318,11 @@ const StoryCommentSheet = ({
         </div>
         {/* Input row */}
         <div className="flex items-center gap-2.5 px-4 pt-2.5 border-t border-white/10 shrink-0">
-          {currentUserId ? (
+          {!authChecked ? (
+            <p className="text-white/40 text-sm text-center flex-1 py-1 flex items-center justify-center gap-2">
+              <Loader2 size={14} className="animate-spin" /> Loading…
+            </p>
+          ) : authUserId ? (
             <>
               <input
                 ref={inputRef}
@@ -1565,23 +1585,25 @@ export const StoryBar = ({
   const [myGroup, setMyGroup] = useState<StoryGroup | null>(null);
 
   const fetchStories = useCallback(async (force = false) => {
+    // Resolve the signed-in user BEFORE the cache fast-path: returning early on a
+    // cache hit used to leave currentUserId === null, which made the story viewer
+    // tell an already logged-in user to "Log in to comment".
+    const { data: { user } } = await supabase.auth.getUser();
+    const uid = user?.id ?? null;
+    setCurrentUserId(uid);
+
     // Serve from cache on initial mount — realtime calls always pass force=true
     const cKey = "storyBarGroups";
     if (!force) {
       const hit = memGet<StoryGroup[]>(cKey);
       if (hit) {
         setGroups(hit);
-        const uid2 = hit.find(() => true)?.user_id ?? null;
-        // currentUserId is set separately below, but we can fast-path the groups
+        setMyGroup(uid ? hit.find(g => g.user_id === uid) ?? null : null);
         return;
       }
     }
 
     const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-
-    // Resolve current user first so we can apply the block filter
-    const { data: { user } } = await supabase.auth.getUser();
-    const uid = user?.id ?? null;
 
     // Fetch stories with all columns including music_url
     const { data: rawData, error: fetchError } = await supabase
@@ -1670,7 +1692,6 @@ export const StoryBar = ({
     setGroups(groupArr);
     memSet(cKey, groupArr);
 
-    setCurrentUserId(uid);
     if (uid) {
       const mine = groupArr.find(g => g.user_id === uid) || null;
       setMyGroup(mine);
