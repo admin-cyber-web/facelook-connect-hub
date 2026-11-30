@@ -36,21 +36,5 @@
       "type": "image/png",
       "purpose": "maskable"
     }
-  ],
-  "screenshots": [
-    {
-      "src": "/screenshot-mobile.png",
-      "sizes": "1080x2280",
-      "type": "image/png",
-      "form_factor": "narrow",
-      "label": "Flicks Mobile App"
-    },
-    {
-      "src": "/screenshot-desktop.png",
-      "sizes": "1920x1080",
-      "type": "image/png",
-      "form_factor": "wide",
-      "label": "Flicks Desktop App"
-    }
   ]
 }
