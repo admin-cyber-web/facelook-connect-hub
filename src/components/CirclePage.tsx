@@ -18,7 +18,7 @@ import {
   Share2, MessageCircle, FileText, Bell, MoreVertical, MoreHorizontal, Pencil,
   UserPlus, UserMinus, Crown, ShieldCheck, Ban, Eye, LogOut, Pin,
   Megaphone, Calendar, MapPin, Clock, CalendarPlus, ChevronRight,
-  Reply, ImageIcon as ImagePlus, Video as VideoIcon,
+  Reply, ImageIcon as ImagePlus, Video as VideoIcon, Search,
 } from "lucide-react";
 
 // â”€â”€ Types â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -36,6 +36,9 @@ interface Group {
   pinned_announcement?: string | null;
   pinned_at?: string | null;
   profiles?: { avatar_url: string | null; full_name: string | null } | null;
+  category?: string | null;
+  invite_code?: string | null;
+  created_at?: string | null;
 }
 
 interface GroupPost {
@@ -53,6 +56,9 @@ interface GroupPost {
   shares_count?: number;
   status?: "pending" | "approved" | "rejected";
   comments_muted?: boolean;
+  is_pinned?: boolean;
+  pinned_at?: string | null;
+  topic_tag?: string | null;
 }
 
 interface CircleComment {
@@ -63,6 +69,7 @@ interface CircleComment {
   author_avatar?: string | null;
   content: string;
   created_at: string;
+  parent_comment_id?: string | null;
 }
 
 interface CircleEvent {
@@ -91,6 +98,18 @@ interface CircleJoinRequest {
   circle_id: string;
   user_id: string;
   status: "pending" | "approved" | "rejected";
+  created_at: string;
+  profiles?: { avatar_url: string | null; full_name: string | null } | null;
+}
+
+interface CircleBan {
+  id: string;
+  circle_id: string;
+  user_id: string;
+  type: "mute" | "ban";
+  reason: string | null;
+  expires_at: string | null;
+  created_by: string;
   created_at: string;
   profiles?: { avatar_url: string | null; full_name: string | null } | null;
 }
@@ -401,6 +420,10 @@ export default function CirclePage({
   const [groups, setGroups] = useState<Group[]>(() => cachedGroups?.data ?? []);
   const groupsRef = useRef(groups);
   groupsRef.current = groups;
+  // Discovery states (Categories, Search, Trending)
+  const [discoverySearch, setDiscoverySearch] = useState("");
+  const [discoveryCategory, setDiscoveryCategory] = useState<string>("all");
+  const [discoverySort, setDiscoverySort] = useState<"trending" | "newest" | "active">("trending");
   const [myGroupIds, setMyGroupIds] = useState<Set<string>>(new Set());
   const [justJoinedIds, setJustJoinedIds] = useState<Set<string>>(new Set());
   const [selectedGroup, setSelectedGroup] = useState<Group | null>(null);
@@ -747,7 +770,7 @@ const memberSubRef = useRef<any>(null);
     // Step 1 — fetch circles without relational join (avoids PostgREST FK dependency)
     const { data, error } = await supabase
       .from("circles")
-      .select("id, name, description, cover_url, privacy, member_count, created_by, admin_id, created_at, rules, post_approval, pinned_announcement, pinned_at")
+      .select("id, name, description, cover_url, privacy, member_count, created_by, admin_id, created_at, rules, post_approval, pinned_announcement, pinned_at, category, invite_code")
       .order("created_at", { ascending: false })
       .limit(50);
     if (error) {
@@ -4780,14 +4803,97 @@ await fetchCirclePosts(group.id, role === "admin" || role === "moderator");
             </div>
           )}
 
-          {/* Suggested Groups */}
-          <div className="px-3 py-3">
-            <p className="text-[12px] font-black text-gray-700 mb-3 px-1">
-              {allGroupsForGrid.length > 0 ? "All Circles" : "No circles yet"}
-            </p>
-            {allGroupsForGrid.length > 0 && (
+{/* Discovery: Categories, Search & Trending */}
+          <div className="px-3 py-3 bg-white/50 backdrop-blur-sm border-b border-gray-100">
+            <div className="space-y-3">
+              {/* Search & Sort */}
+              <div className="flex gap-2">
+                <div className="flex-1 relative">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
+                  <input
+                    type="text"
+                    value={discoverySearch}
+                    onChange={e => setDiscoverySearch(e.target.value)}
+                    placeholder="Search circles..."
+                    className="w-full pl-10 pr-4 py-2 bg-white border border-gray-200 rounded-xl text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  />
+                </div>
+                <select
+                  value={discoverySort}
+                  onChange={e => setDiscoverySort(e.target.value as "trending" | "newest" | "active")}
+                  className="px-3 py-2 bg-white border border-gray-200 rounded-xl text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent min-w-[120px]"
+                >
+                  <option value="trending">Trending</option>
+                  <option value="newest">Newest</option>
+                  <option value="active">Most Active</option>
+                </select>
+              </div>
+              {/* Category Filter */}
+              <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+                {["all", "Tech", "Gaming", "Creative", "Fitness", "Business", "Music", "Travel", "Food", "Study", "Other"].map(cat => (
+                  <button
+                    key={cat}
+                    onClick={() => setDiscoveryCategory(cat)}
+                    className={`flex-shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${
+                      discoveryCategory === cat
+                        ? "bg-blue-600 text-white shadow-lg"
+                        : "bg-white text-gray-700 border border-gray-200 hover:border-blue-300 hover:bg-blue-50"
+                    }`}
+                  >
+                    {cat === "all" ? "All" : cat}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Filtered Circles Grid */}
+          {(() => {
+            let filtered = [...groups];
+            if (discoverySearch.trim()) {
+              const q = discoverySearch.trim().toLowerCase();
+              filtered = filtered.filter(g => 
+                g.name.toLowerCase().includes(q) || 
+                g.description?.toLowerCase().includes(q)
+              );
+            }
+            if (discoveryCategory !== "all") {
+              filtered = filtered.filter(g => g.category === discoveryCategory);
+            }
+            if (discoverySort === "newest") {
+              filtered.sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime());
+            } else if (discoverySort === "active") {
+              filtered.sort((a, b) => (b.member_count || 0) - (a.member_count || 0));
+            } else {
+              // trending: sort by member count desc, then newest
+              filtered.sort((a, b) => (b.member_count || 0) - (a.member_count || 0) || new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime());
+            }
+            return filtered;
+          })().length > 0 ? (
+            <div className="px-3 py-3">
+              <p className="text-[12px] font-black text-gray-700 mb-3 px-1">Discover Circles</p>
               <div className="grid grid-cols-3 gap-3">
-                {allGroupsForGrid.map(g => (
+                {(() => {
+                  let filtered = [...groups];
+                  if (discoverySearch.trim()) {
+                    const q = discoverySearch.trim().toLowerCase();
+                    filtered = filtered.filter(g => 
+                      g.name.toLowerCase().includes(q) || 
+                      g.description?.toLowerCase().includes(q)
+                    );
+                  }
+                  if (discoveryCategory !== "all") {
+                    filtered = filtered.filter(g => g.category === discoveryCategory);
+                  }
+                  if (discoverySort === "newest") {
+                    filtered.sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime());
+                  } else if (discoverySort === "active") {
+                    filtered.sort((a, b) => (b.member_count || 0) - (a.member_count || 0));
+                  } else {
+                    filtered.sort((a, b) => (b.member_count || 0) - (a.member_count || 0) || new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime());
+                  }
+                  return filtered;
+                })().map(g => (
                   <GroupCard
                     key={g.id}
                     group={g}
@@ -4799,16 +4905,43 @@ await fetchCirclePosts(group.id, role === "admin" || role === "moderator");
                   />
                 ))}
               </div>
-            )}
-            {groups.length === 0 && (
-              <div className="flex flex-col items-center py-12 text-gray-300">
-                <Users size={40} className="mb-3 opacity-40" />
-                <p className="text-xs font-black uppercase tracking-widest text-center">
-                  No circles yet. Create the first one!
-                </p>
+            </div>
+          ) : (
+            <div className="flex flex-col items-center py-12 text-gray-300 px-3">
+              <Users size={40} className="mb-3 opacity-50" />
+              <p className="text-center text-sm">No circles match your filters</p>
+            </div>
+          )}
+
+          {/* My Circles */}
+          {myGroups.length > 0 && (
+            <div className="bg-[#d4f0e2] border-b border-gray-100 py-3">
+              <p className="text-[12px] font-black text-gray-700 px-4 mb-2">My Circles</p>
+              <div className="flex gap-4 overflow-x-auto px-4 no-scrollbar pb-1">
+                {myGroups.map(g => (
+                  <button
+                    key={g.id}
+                    onClick={event => {
+                      event.stopPropagation();
+                      openGroup(g);
+                    }}
+                    className="relative z-50 pointer-events-auto flex-shrink-0 flex flex-col items-center gap-1.5"
+                  >
+                    <div className="w-14 h-14 rounded-full overflow-hidden border-2 border-blue-500 shadow-sm bg-gray-200 flex items-center justify-center">
+                      {(g.profiles?.avatar_url || g.cover_url)
+                        ? <img src={g.profiles?.avatar_url || g.cover_url || ""} className="w-full h-full object-cover" alt={g.name} loading="lazy"  decoding="async"/>
+                        : <span className="text-blue-600 font-black text-lg">{(g.name || "C")[0].toUpperCase()}</span>
+                      }
+                    </div>
+                    <span className="text-[10px] font-bold text-gray-700 max-w-[56px] text-center truncate leading-tight">{g.name}</span>
+                    {justJoinedIds.has(g.id) && (
+                      <span className="text-[9px] font-black text-green-700 bg-green-100 px-1.5 py-0.5 rounded-full animate-pulse">Joined!</span>
+                    )}
+                  </button>
+                ))}
               </div>
-            )}
-          </div>
+            </div>
+          )}
         </>
       )}
 
