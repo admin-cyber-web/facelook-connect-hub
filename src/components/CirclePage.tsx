@@ -19,6 +19,7 @@ import {
   UserPlus, UserMinus, Crown, ShieldCheck, Ban, Eye, LogOut, Pin,
   Megaphone, Calendar, MapPin, Clock, CalendarPlus, ChevronRight,
   Reply, ImageIcon as ImagePlus, Video as VideoIcon, Search,
+  Copy, CheckCheck, Tag,
 } from "lucide-react";
 
 // â”€â”€ Types â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -70,6 +71,8 @@ interface CircleComment {
   content: string;
   created_at: string;
   parent_comment_id?: string | null;
+  reactions?: Record<string, string[]>;
+  user_reaction?: string | null;
 }
 
 interface CircleEvent {
@@ -221,12 +224,13 @@ interface PostCardProps {
   onOptions: (post: GroupPost) => void;
   onReview: (postId: string, status: "approved" | "rejected") => void;
   onViewers: (postId: string) => void;
+  onPinPost: (post: GroupPost) => void;
 }
 
 const CirclePostCard = memo(({
   post, currentUserId, canModerate, canAdmin,
   likedPostIds, viewCounts, groupOwnerId, latestComment,
-  onLike, onComment, onShare, onOptions, onReview, onViewers,
+  onLike, onComment, onShare, onOptions, onReview, onViewers, onPinPost,
 }: PostCardProps) => {
   const onlineIds = useOnlineUsers();
   const canEdit = post.author_id === currentUserId || canModerate;
@@ -265,9 +269,29 @@ const CirclePostCard = memo(({
             <MoreVertical size={16} />
           </button>
         )}
+        {(canModerate || canAdmin) && (
+          <button type="button" aria-label={post.is_pinned ? "Unpin post" : "Pin post"} onClick={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            haptic();
+            onPinPost(post);
+          }} className={`p-2 rounded-full transition-colors ${post.is_pinned ? "text-violet-400 active:bg-violet-500/10" : "text-gray-600 active:bg-white/10"}`}>
+            <Pin size={16} className={post.is_pinned ? "fill-current -rotate-45" : "-rotate-45"} />
+          </button>
+        )}
       </div>
 
       {post.content && <p className="px-4 pb-3 text-[13px] text-gray-300 leading-relaxed">{maskProfanity(post.content)}</p>}
+
+      {post.topic_tag && (
+        <div className="px-4 pb-2">
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black text-violet-300 border border-violet-500/30"
+            style={{ background: "rgba(139,92,246,0.1)" }}>
+            <Tag size={10} className="shrink-0" />
+            {post.topic_tag}
+          </span>
+        </div>
+      )}
 
       {post.media_url && (
         <div className="w-full" style={{ background: "rgba(0,0,0,0.4)" }}>
@@ -421,8 +445,9 @@ export default function CirclePage({
   const groupsRef = useRef(groups);
   groupsRef.current = groups;
   // Discovery states (Categories, Search, Trending)
-  const [discoverySearch, setDiscoverySearch] = useState("");
+const [discoverySearch, setDiscoverySearch] = useState("");
   const [discoveryCategory, setDiscoveryCategory] = useState<string>("all");
+  const [discoveryTopicTag, setDiscoveryTopicTag] = useState<string>("all");
   const [discoverySort, setDiscoverySort] = useState<"trending" | "newest" | "active">("trending");
   const [myGroupIds, setMyGroupIds] = useState<Set<string>>(new Set());
   const [justJoinedIds, setJustJoinedIds] = useState<Set<string>>(new Set());
@@ -465,16 +490,19 @@ const [pendingPosts, setPendingPosts] = useState<GroupPost[]>([]);
   const [postText, setPostText] = useState("");
   const [postMedia, setPostMedia] = useState<File | null>(null);
   const [postMediaPreview, setPostMediaPreview] = useState<string | null>(null);
+  const [postTopicTag, setPostTopicTag] = useState<string>("");
+  const [postTopicTagFilter, setPostTopicTagFilter] = useState<string>("all");
   const [posting, setPosting] = useState(false);
   const [likedPostIds, setLikedPostIds] = useState<Set<string>>(new Set());
   const [commentPostId, setCommentPostId] = useState<string | null>(null);
   const [postComments, setPostComments] = useState<CircleComment[]>([]);
   const [latestCircleComments, setLatestCircleComments] = useState<Record<string, CircleComment | null>>({});
-  const [circleCommentAction, setCircleCommentAction] = useState<{ comment: CircleComment; postId: string; x: number; y: number } | null>(null);
+const [circleCommentAction, setCircleCommentAction] = useState<{ comment: CircleComment; postId: string; x: number; y: number } | null>(null);
   const [editingCircleComment, setEditingCircleComment] = useState<{ id: string; text: string } | null>(null);
   const longPressCommentTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressCommentPos = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const [commentText, setCommentText] = useState("");
+  const [replyToComment, setReplyToComment] = useState<CircleComment | null>(null);
   const [commenting, setCommenting] = useState(false);
   const [commentLoading, setCommentLoading] = useState(false);
   const [inviteSearch, setInviteSearch] = useState("");
@@ -494,18 +522,19 @@ const memberSubRef = useRef<any>(null);
   const postSubRef = useRef<any>(null);
   const commentSubRef = useRef<any>(null);
   const joinRequestsSubRef = useRef<any>(null);
-  // Chat reactions
+// Chat reactions
   const [msgReactions, setMsgReactions] = useState<Record<string, ChatReaction[]>>({});
   const [emojiBarMsgId, setEmojiBarMsgId] = useState<string | null>(null);
+  // Comment reactions
+  const [commentReactions, setCommentReactions] = useState<Record<string, Record<string, string[]>>>({});
+  const [emojiBarCommentId, setEmojiBarCommentId] = useState<string | null>(null);
   // Reply-to
   const [replyTo, setReplyTo] = useState<GroupMessage | null>(null);
-  // Media
   const [chatMedia, setChatMedia] = useState<File | null>(null);
   const [chatMediaPreview, setChatMediaPreview] = useState<string | null>(null);
-  const [uploadingChatMedia, setUploadingChatMedia] = useState(false);
+const [uploadingChatMedia, setUploadingChatMedia] = useState(false);
   const chatMediaRef = useRef<HTMLInputElement>(null);
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
   const coverInputRef = useRef<HTMLInputElement>(null);
   const mediaInputRef = useRef<HTMLInputElement>(null);
 
@@ -631,7 +660,7 @@ const memberSubRef = useRef<any>(null);
     const offset = append ? postsOffsetRef.current : 0;
     let query = supabase
       .from("circle_posts")
-      .select("id, circle_id, author_id, author_name, author_avatar, content, media_url, created_at, likes_count, comments_count, shares_count, status, comments_muted")
+      .select("id, circle_id, author_id, author_name, author_avatar, content, media_url, topic_tag, created_at, likes_count, comments_count, shares_count, status, comments_muted")
       .eq("circle_id", circleId)
       .order("created_at", { ascending: false })
       .range(offset, offset + 49);
@@ -1221,6 +1250,19 @@ toast.success("You have left the Circle. 👋");
     );
   };
 
+  // â”€â”€ Copy invite link to clipboard â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  const copyInviteLink = async (group: Group) => {
+    const link = group.invite_code 
+      ? `${window.location.origin}/join/${group.invite_code}`
+      : `${window.location.origin}?circle=${group.id}`;
+    try {
+      await navigator.clipboard.writeText(link);
+      toast.success("Invite link copied!");
+    } catch {
+      toast.error("Failed to copy link");
+    }
+  };
+
   // â”€â”€ Robust member fetch: tries FK join, falls back to separate profiles query â”€
   const fetchMembersWithProfiles = async (circleId: string): Promise<any[]> => {
     // Attempt 1: join query via FK
@@ -1615,11 +1657,11 @@ await fetchCirclePosts(group.id, role === "admin" || role === "moderator");
     if (!hasText && !hasMedia) return;
     if (!currentUserId || !selectedGroup || sendingChat) return;
     setSendingChat(true);
-    const content = chatText.trim();
+const content = chatText.trim();
     setChatText("");
-    const capturedReply = replyTo;
+    const capturedReply = replyToComment;
     const capturedMedia = chatMedia;
-    setReplyTo(null);
+    setReplyToComment(null);
     setChatMedia(null);
     setChatMediaPreview(null);
 
@@ -1683,13 +1725,44 @@ await fetchCirclePosts(group.id, role === "admin" || role === "moderator");
         const ex = arr.find(r => r.emoji === emoji);
         if (ex) ex.count++; ex && (ex.mine = true);
         if (!ex) arr.push({ emoji, count: 1, mine: true });
-        return { ...prev, [messageId]: arr };
+return { ...prev, [messageId]: arr };
       });
     }
     setEmojiBarMsgId(null);
   };
 
-  // â”€â”€ Post in Group â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ═══ Toggle comment reaction ═════════════════════════════════════════════════════════════════════
+  const toggleCommentReaction = async (commentId: string, emoji: string) => {
+    if (!currentUserId) return;
+    haptic();
+    const current = commentReactions[commentId]?.[emoji]?.includes(currentUserId);
+    if (current) {
+      // Remove reaction
+      await supabase.from("circle_comment_reactions").delete()
+        .eq("comment_id", commentId).eq("user_id", currentUserId).eq("emoji", emoji);
+      setCommentReactions(prev => {
+        const commentReacts = { ...(prev[commentId] ?? {}) };
+        const userIds = [...(commentReacts[emoji] ?? [])].filter(id => id !== currentUserId);
+        if (userIds.length === 0) delete commentReacts[emoji];
+        return { ...prev, [commentId]: commentReacts };
+      });
+    } else {
+      // Add reaction
+      await supabase.from("circle_comment_reactions").upsert(
+        { comment_id: commentId, user_id: currentUserId, emoji },
+        { onConflict: "comment_id,user_id,emoji" }
+      );
+      setCommentReactions(prev => {
+        const commentReacts = { ...(prev[commentId] ?? {}) };
+        const userIds = [...(commentReacts[emoji] ?? []), currentUserId];
+        commentReacts[emoji] = userIds;
+        return { ...prev, [commentId]: commentReacts };
+      });
+    }
+    setEmojiBarCommentId(null);
+  };
+
+  // ═══ Post in Group ═════════════════════════════════════════════════════════════════════════════
   const handleGroupPost = async () => {
     if (!postText.trim() || !currentUserId || !selectedGroup) return;
     setPosting(true);
@@ -1712,6 +1785,7 @@ await fetchCirclePosts(group.id, role === "admin" || role === "moderator");
         author_avatar: userProfile?.avatar_url || null,
         content: postText.trim(),
         media_url,
+        topic_tag: postTopicTag.trim() || null,
         likes_count: 0,
         comments_count: 0,
         shares_count: 0,
@@ -1724,6 +1798,7 @@ await fetchCirclePosts(group.id, role === "admin" || role === "moderator");
       setPostText("");
       setPostMedia(null);
       setPostMediaPreview(null);
+      setPostTopicTag("");
       await fetchCirclePosts(selectedGroup.id);
       toast.success(postStatus === "pending" ? "Post sent for review." : "Post published.");
     } finally {
@@ -1829,17 +1904,54 @@ await fetchCirclePosts(group.id, role === "admin" || role === "moderator");
     toast.success(next ? "Comments muted for this post." : "Comments unmuted.");
   };
 
-  const openComments = async (post: GroupPost) => {
+  const togglePinPost = async (post: GroupPost) => {
+    if (!canModerate) return;
+    const nextPinned = !post.is_pinned;
+    const updateData: Record<string, any> = { is_pinned: nextPinned };
+    if (nextPinned) {
+      updateData.pinned_at = new Date().toISOString();
+    } else {
+      updateData.pinned_at = null;
+    }
+    const { error } = await supabase.from("circle_posts").update(updateData).eq("id", post.id);
+    if (!error) {
+      setGroupPosts(prev => prev.map(p => p.id === post.id ? { ...p, ...updateData } : p));
+      setPendingPosts(prev => prev.map(p => p.id === post.id ? { ...p, ...updateData } : p));
+      toast.success(nextPinned ? "Post pinned to top." : "Post unpinned.");
+    } else {
+      toast.error(`Failed to ${nextPinned ? "pin" : "unpin"} post: ${error.message}`);
+    }
+  };
+
+const openComments = async (post: GroupPost) => {
     setCommentPostId(post.id);
     setCommentLoading(true);
-    const { data } = await supabase
+    const { data: comments } = await supabase
       .from("circle_post_comments")
-      .select("id,post_id,author_id,author_name,author_avatar,content,created_at")
+      .select("id,post_id,author_id,author_name,author_avatar,content,created_at,parent_comment_id")
       .eq("post_id", post.id)
       .order("created_at", { ascending: true })
       .limit(100);
-    setPostComments((data as CircleComment[]) ?? []);
+    setPostComments((comments as CircleComment[]) ?? []);
     setCommentLoading(false);
+
+    // Fetch comment reactions for this post's comments
+    const commentIds = (comments as CircleComment[])?.map(c => c.id) ?? [];
+    if (commentIds.length > 0) {
+      const { data: reactions } = await supabase
+        .from("circle_comment_reactions")
+        .select("comment_id, user_id, emoji")
+        .in("comment_id", commentIds);
+      if (reactions) {
+        const reactionMap: Record<string, Record<string, string[]>> = {};
+        for (const r of reactions) {
+          if (!reactionMap[r.comment_id]) reactionMap[r.comment_id] = {};
+          if (!reactionMap[r.comment_id][r.emoji]) reactionMap[r.comment_id][r.emoji] = [];
+          reactionMap[r.comment_id][r.emoji].push(r.user_id);
+        }
+        setCommentReactions(reactionMap);
+      }
+    }
 
     if (commentSubRef.current) supabase.removeChannel(commentSubRef.current);
     const ch = supabase
@@ -1853,28 +1965,59 @@ await fetchCirclePosts(group.id, role === "admin" || role === "moderator");
         const row = payload.new as CircleComment;
         setPostComments(prev => prev.some(c => c.id === row.id) ? prev : [...prev, row]);
       })
+      .on("postgres_changes", {
+        event: "*",
+        schema: "public",
+        table: "circle_comment_reactions",
+        filter: `comment_id=in.(${commentIds.join(",")})`,
+      }, (payload) => {
+        if (payload.eventType === "INSERT") {
+          const row = payload.new as { comment_id: string; user_id: string; emoji: string };
+          setCommentReactions(prev => {
+            const commentReacts = { ...(prev[row.comment_id] ?? {}) };
+            const userIds = [...(commentReacts[row.emoji] ?? []), row.user_id];
+            commentReacts[row.emoji] = userIds;
+            return { ...prev, [row.comment_id]: commentReacts };
+          });
+        } else if (payload.eventType === "DELETE") {
+          const row = payload.old as { comment_id: string; user_id: string; emoji: string };
+          setCommentReactions(prev => {
+            const commentReacts = { ...(prev[row.comment_id] ?? {}) };
+            const userIds = [...(commentReacts[row.emoji] ?? [])].filter(id => id !== row.user_id);
+            if (userIds.length === 0) delete commentReacts[row.emoji];
+            return { ...prev, [row.comment_id]: commentReacts };
+          });
+        }
+      })
       .subscribe();
     commentSubRef.current = ch;
   };
 
-  const sendComment = async () => {
+const sendComment = async () => {
     const post = groupPosts.find(p => p.id === commentPostId);
     if (!commentText.trim() || !currentUserId || !commentPostId || !post || post.comments_muted) return;
     setCommenting(true);
-    // â”€â”€ Profanity filter on circle comment â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // ════════════════════════════════════════════════════════════════════════
+    // Profanity filter on circle comment
+    // ════════════════════════════════════════════════════════════════════════
     const { cleaned: cleanContent, hadProfanity } = sanitizeText(commentText.trim());
     if (hadProfanity) {
       toast.warning("Offensive words detected and masked automatically.");
     }
-    const { data, error } = await supabase.from("circle_post_comments").insert({
+    const insertData: any = {
       post_id: commentPostId,
       author_id: currentUserId,
       author_name: userProfile?.full_name || "Member",
       author_avatar: userProfile?.avatar_url || null,
       content: cleanContent,
-    }).select("id,post_id,author_id,author_name,author_avatar,content,created_at").single();
+    };
+    if (replyToComment) {
+      insertData.parent_comment_id = replyToComment.id;
+    }
+    const { data, error } = await supabase.from("circle_post_comments").insert(insertData).select("id,post_id,author_id,author_name,author_avatar,content,created_at,parent_comment_id").single();
     if (!error) {
       setCommentText("");
+      setReplyToComment(null);
       if (data) {
         setPostComments(prev => prev.some(c => c.id === data.id) ? prev : [...prev, data as CircleComment]);
         // Update latest comment preview immediately
@@ -2846,6 +2989,18 @@ await fetchCirclePosts(group.id, role === "admin" || role === "moderator");
                         </button>
                       </div>
                     )}
+                    {/* Topic tag input */}
+                    <div className="mt-2">
+                      <input
+                        type="text"
+                        value={postTopicTag}
+                        onChange={e => setPostTopicTag(e.target.value)}
+                        placeholder="Optional topic tag (e.g., #announcements, #events)..."
+                        maxLength={30}
+                        className="w-full rounded-xl px-3 py-2 text-sm text-white border border-white/10 placeholder:text-white/25 focus:border-[#00F0FF]/40 outline-none"
+                        style={{ background: "rgba(255,255,255,0.06)" }}
+                      />
+                    </div>
                     <div className="flex items-center justify-between mt-2">
                       <button onClick={() => mediaInputRef.current?.click()}
                         className="p-1.5 rounded-lg text-white/40 border border-white/10"
@@ -2867,6 +3022,40 @@ await fetchCirclePosts(group.id, role === "admin" || role === "moderator");
                   </div>
                 </div>
               </div>
+)}
+
+            {/* Topic Tag Filter for Posts */}
+            {isMember && groupPosts.length > 0 && (
+              <div className="px-3 pb-2">
+                <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+                  <button
+                    onClick={() => setPostTopicTagFilter("all")}
+                    className={`flex-shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${
+                      postTopicTagFilter === "all"
+                        ? "bg-blue-600 text-white shadow-lg"
+                        : "bg-white text-gray-700 border border-gray-200 hover:border-blue-300 hover:bg-blue-50"
+                    }`}
+                  >
+                    All
+                  </button>
+                  {(() => {
+                    const tags = [...new Set(groupPosts.map(p => p.topic_tag).filter(Boolean) as string[])];
+                    return tags.map(tag => (
+                      <button
+                        key={tag}
+                        onClick={() => setPostTopicTagFilter(tag)}
+                        className={`flex-shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${
+                          postTopicTagFilter === tag
+                            ? "bg-violet-600 text-white shadow-lg"
+                            : "bg-white text-gray-700 border border-gray-200 hover:border-violet-300 hover:bg-violet-50"
+                        }`}
+                      >
+                        #{tag}
+                      </button>
+                    ));
+                  })()}
+                </div>
+              </div>
             )}
 
             {/* Posts list */}
@@ -2883,26 +3072,29 @@ await fetchCirclePosts(group.id, role === "admin" || role === "moderator");
                   <p className="text-xs font-black uppercase tracking-widest">No posts yet</p>
                   {isMember && <p className="text-[11px] text-gray-400 mt-1">Be the first to post!</p>}
                 </div>
-              ) : (
-                groupPosts.map(post => (
-                  <CirclePostCard
-                    key={post.id}
-                    post={post}
-                    currentUserId={currentUserId}
-                    canModerate={canModerate}
-                    canAdmin={canAdmin}
-                    likedPostIds={likedPostIds}
-                    viewCounts={viewCounts}
-                    groupOwnerId={selectedGroup?.created_by || selectedGroup?.admin_id || ""}
-                    latestComment={latestCircleComments[post.id] ?? null}
-                    onLike={handleLikePost}
-                    onComment={openComments}
-                    onShare={sharePost}
-                    onOptions={(p) => setPostSheet(p)}
-                    onReview={reviewPost}
-                    onViewers={fetchViewers}
-                  />
-                ))
+) : (
+                groupPosts
+                  .filter(post => postTopicTagFilter === "all" || post.topic_tag === postTopicTagFilter)
+                  .map(post => (
+                    <CirclePostCard
+                      key={post.id}
+                      post={post}
+                      currentUserId={currentUserId}
+                      canModerate={canModerate}
+                      canAdmin={canAdmin}
+                      likedPostIds={likedPostIds}
+                      viewCounts={viewCounts}
+                      groupOwnerId={selectedGroup?.created_by || selectedGroup?.admin_id || ""}
+                      latestComment={latestCircleComments[post.id] ?? null}
+                      onLike={handleLikePost}
+                      onComment={openComments}
+                      onShare={sharePost}
+                      onOptions={(p) => setPostSheet(p)}
+                      onReview={reviewPost}
+                      onPinPost={togglePinPost}
+                      onViewers={fetchViewers}
+                    />
+                  ))
               )}
             </div>
             {!postsLoading && groupPosts.length > 0 && hasMorePosts && (
@@ -3447,13 +3639,22 @@ await fetchCirclePosts(group.id, role === "admin" || role === "moderator");
                 style={{ background: "rgba(0,240,255,0.05)", backdropFilter: "blur(12px)" }}>
                 <p className="text-[12px] font-black text-white mb-1">Invite more members</p>
                 <p className="text-[11px] text-white/40 mb-3">Share this Circle so others can join</p>
-                <button
-                  onClick={(event) => shareCircle(selectedGroup, event.currentTarget)}
-                  className="w-full flex items-center justify-center gap-1.5 text-[#090a0f] py-2.5 rounded-xl text-[12px] font-black active:scale-95 transition-transform"
-                  style={{ background: "linear-gradient(135deg,#00F0FF,#2563eb)" }}
-                >
-                  <Share2 size={13} /> Share Circle
-                </button>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    onClick={(event) => shareCircle(selectedGroup, event.currentTarget)}
+                    className="flex items-center justify-center gap-1.5 text-[#090a0f] py-2.5 rounded-xl text-[12px] font-black active:scale-95 transition-transform"
+                    style={{ background: "linear-gradient(135deg,#00F0FF,#2563eb)" }}
+                  >
+                    <Share2 size={13} /> Share Circle
+                  </button>
+                  <button
+                    onClick={() => copyInviteLink(selectedGroup)}
+                    className="flex items-center justify-center gap-1.5 text-white py-2.5 rounded-xl text-[12px] font-black active:scale-95 transition-transform border border-white/10"
+                    style={{ background: "rgba(255,255,255,0.06)" }}
+                  >
+                    <Copy size={13} /> Copy Link
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -4063,6 +4264,22 @@ await fetchCirclePosts(group.id, role === "admin" || role === "moderator");
                       {postSheet.comments_muted ? "Unmute Comments" : "Mute Comments"}
                     </button>
                   )}
+                  {canModerate && (
+                    <button
+                      type="button"
+                      onClick={(event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        haptic();
+                        void togglePinPost(postSheet);
+                        setPostSheet(null);
+                      }}
+                      className="w-full flex items-center gap-4 px-5 py-4 text-violet-600 active:bg-violet-50 text-[14px] font-semibold border-t border-gray-50"
+                    >
+                      <Pin size={18} className="shrink-0" />
+                      {postSheet.is_pinned ? "Unpin Post" : "Pin Post"}
+                    </button>
+                  )}
                   {(canModerate || postSheet.author_id === currentUserId) && (
                     <button
                       type="button"
@@ -4301,46 +4518,123 @@ await fetchCirclePosts(group.id, role === "admin" || role === "moderator");
                       <MessageCircle size={30} className="mx-auto mb-2 opacity-50" />
                       <p className="text-xs font-black uppercase tracking-widest">No comments yet</p>
                     </div>
-                  ) : postComments.map(comment => {
+) : postComments.filter(c => !c.parent_comment_id).map(comment => {
                     const isCommenter = comment.author_id === currentUserId;
                     const commentPost = groupPosts.find(p => p.id === commentPostId);
                     const isPostOwner = commentPost?.author_id === currentUserId;
                     const isLongPressed = circleCommentAction?.comment?.id === comment.id;
+                    const isReplying = replyToComment?.id === comment.id;
+const replies = postComments.filter(c => c.parent_comment_id === comment.id);
+                    const isCommentLongPressed = emojiBarCommentId === comment.id;
                     return (
-                      <div
-                        key={comment.id}
-                        onPointerDown={e => {
-                          longPressCommentPos.current = { x: e.clientX, y: e.clientY };
-                          longPressCommentTimer.current = setTimeout(() => {
-                            try { navigator.vibrate?.(8); } catch (_) {}
-                            setCircleCommentAction({ comment, postId: commentPostId!, x: longPressCommentPos.current.x, y: longPressCommentPos.current.y });
-                          }, 600);
-                        }}
-                        onPointerUp={() => { if (longPressCommentTimer.current) { clearTimeout(longPressCommentTimer.current); longPressCommentTimer.current = null; } }}
-                        onPointerCancel={() => { if (longPressCommentTimer.current) { clearTimeout(longPressCommentTimer.current); longPressCommentTimer.current = null; } }}
-                        className={`flex gap-2.5 rounded-xl transition-colors select-none ${isLongPressed ? "bg-black/5" : ""}`}
-                      >
-                        <ActiveStatusAvatar
-                          src={comment.author_avatar}
-                          name={comment.author_name}
-                          size={32}
-                          online={onlineIds.has(comment.author_id || "")}
-                          className="mt-0.5"
-                        />
-                        <div className={`rounded-2xl px-3 py-2 flex-1 ${(comment as any).is_hidden && !isPostOwner && !canModerate ? "bg-gray-50 border border-dashed border-gray-200" : "bg-gray-100"}`}>
-                          <p style={{ color: "#800000", fontSize: 12, fontWeight: 900 }}>{comment.author_name}</p>
-                          {(comment as any).is_hidden && !isPostOwner && !canModerate ? (
-                            <p className="text-[13px] text-gray-400 italic mt-0.5">💬 Comment hidden by {(comment as any).hidden_by_name || "moderator"}</p>
-                          ) : (comment as any).is_hidden && (isPostOwner || canModerate) ? (
-                            <>
-                              <p className="text-[13px] text-gray-300 mt-0.5 line-through">{maskProfanity(comment.content)}</p>
-                              <p className="text-[10px] text-gray-400 mt-0.5">😊 Hidden by {(comment as any).hidden_by_name}</p>
-                            </>
-                          ) : (
-                            <p className="text-[14px] text-gray-800 mt-0.5 leading-snug">{maskProfanity(comment.content)}</p>
-                          )}
+                      <>
+                        <div
+                          key={comment.id}
+                          onPointerDown={e => {
+                            longPressCommentPos.current = { x: e.clientX, y: e.clientY };
+                            longPressCommentTimer.current = setTimeout(() => {
+                              try { navigator.vibrate?.(8); } catch (_) {}
+                              setCircleCommentAction({ comment, postId: commentPostId!, x: longPressCommentPos.current.x, y: longPressCommentPos.current.y });
+                              setEmojiBarCommentId(comment.id);
+                            }, 600);
+                          }}
+                          onPointerUp={() => { if (longPressCommentTimer.current) { clearTimeout(longPressCommentTimer.current); longPressCommentTimer.current = null; } }}
+                          onPointerCancel={() => { if (longPressCommentTimer.current) { clearTimeout(longPressCommentTimer.current); longPressCommentTimer.current = null; } }}
+                          className={`flex gap-2.5 rounded-xl transition-colors select-none ${isCommentLongPressed ? "bg-black/5" : ""}`}
+                        >
+                          <ActiveStatusAvatar
+                            src={comment.author_avatar}
+                            name={comment.author_name}
+                            size={32}
+                            online={onlineIds.has(comment.author_id || "")}
+                            className="mt-0.5"
+                          />
+<div className={`rounded-2xl px-3 py-2 flex-1 ${(comment as any).is_hidden && !isPostOwner && !canModerate ? "bg-gray-50 border border-dashed border-gray-200" : "bg-gray-100"}`}>
+                            <p style={{ color: "#800000", fontSize: 12, fontWeight: 900 }}>{comment.author_name}</p>
+                            {(comment as any).is_hidden && !isPostOwner && !canModerate ? (
+                              <p className="text-[13px] text-gray-400 italic mt-0.5">💬 Comment hidden by {(comment as any).hidden_by_name || "moderator"}</p>
+                            ) : (comment as any).is_hidden && (isPostOwner || canModerate) ? (
+                              <>
+                                <p className="text-[13px] text-gray-300 mt-0.5 line-through">{maskProfanity(comment.content)}</p>
+                                <p className="text-[10px] text-gray-400 mt-0.5">😊 Hidden by {(comment as any).hidden_by_name}</p>
+                              </>
+                            ) : (
+                              <p className="text-[14px] text-gray-800 mt-0.5 leading-snug">{maskProfanity(comment.content)}</p>
+                            )}
+                            {/* Comment reactions */}
+                            {commentReactions[comment.id] && Object.keys(commentReactions[comment.id]).length > 0 && (
+                              <div className="flex flex-wrap gap-1 mt-2">
+                                {Object.entries(commentReactions[comment.id]).map(([emoji, userIds]) => (
+                                  <span
+                                    key={emoji}
+                                    className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-gray-200 text-[12px] cursor-pointer hover:bg-gray-300 transition-colors"
+                                    onClick={() => toggleCommentReaction(comment.id, emoji)}
+                                  >
+                                    <span>{emoji}</span>
+                                    <span className="text-gray-600 font-medium">{userIds.length}</span>
+                                    {userIds.includes(currentUserId!) && <span className="text-[10px] text-blue-600 font-black">✓</span>}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                            {/* Comment emoji bar (shown on long press) */}
+                            <AnimatePresence>
+                              {emojiBarCommentId === comment.id && (
+                                <motion.div
+                                  initial={{ opacity: 0, scale: 0.85, y: 6 }}
+                                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                                  exit={{ opacity: 0, scale: 0.85, y: 6 }}
+                                  transition={{ type: "spring", damping: 22, stiffness: 380 }}
+                                  className="absolute bottom-full left-0 mb-1 z-50 flex items-center gap-1 rounded-2xl px-2 py-1.5 border border-gray-200"
+                                  style={{ background: "rgba(255,255,255,0.95)", backdropFilter: "blur(20px)", boxShadow: "0 8px 32px rgba(0,0,0,0.15)" }}
+                                  onClick={e => e.stopPropagation()}
+                                >
+                                  {["❤️", "👍", "😂", "🔥", "😮"].map(em => (
+                                    <button key={em} onClick={() => { toggleCommentReaction(comment.id, em); setEmojiBarCommentId(null); }}
+                                      className="p-1.5 rounded-xl text-[18px] hover:bg-gray-100 transition-colors active:scale-90"
+                                    >
+                                      {em}
+                                    </button>
+                                  ))}
+                                </motion.div>
+                              )}
+                            </AnimatePresence>
+                          </div>
                         </div>
-                      </div>
+                        {replies.length > 0 && (
+                          <div className="ml-10 mt-2 space-y-2 border-l-2 border-gray-200 pl-3">
+                            {replies.map(reply => {
+                              const isReplyCommenter = reply.author_id === currentUserId;
+                              const isReplyPostOwner = commentPost?.author_id === currentUserId;
+                              const isReplyHidden = (reply as any).is_hidden && !isReplyCommenter && !isReplyPostOwner && !canModerate;
+                              return (
+                                <div key={reply.id} className="flex gap-2.5 rounded-xl">
+                                  <ActiveStatusAvatar
+                                    src={reply.author_avatar}
+                                    name={reply.author_name}
+                                    size={24}
+                                    online={onlineIds.has(reply.author_id || "")}
+                                    className="mt-0.5"
+                                  />
+                                  <div className={`rounded-2xl px-3 py-2 flex-1 ${isReplyHidden ? "bg-gray-50 border border-dashed border-gray-200" : "bg-gray-100"}`}>
+                                    <p style={{ color: "#800000", fontSize: 11, fontWeight: 900 }}>{reply.author_name}</p>
+                                    {isReplyHidden ? (
+                                      <p className="text-[12px] text-gray-400 italic mt-0.5">💬 Comment hidden by {(reply as any).hidden_by_name || "moderator"}</p>
+                                    ) : (reply as any).is_hidden && (isReplyCommenter || isReplyPostOwner || canModerate) ? (
+                                      <>
+                                        <p className="text-[12px] text-gray-300 mt-0.5 line-through">{maskProfanity(reply.content)}</p>
+                                        <p className="text-[9px] text-gray-400 mt-0.5">😊 Hidden by {(reply as any).hidden_by_name}</p>
+                                      </>
+                                    ) : (
+                                      <p className="text-[13px] text-gray-800 mt-0.5 leading-snug">{maskProfanity(reply.content)}</p>
+                                    )}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </>
                     );
                   })}
                 </div>
@@ -4396,7 +4690,7 @@ await fetchCirclePosts(group.id, role === "admin" || role === "moderator");
             const commentPost = groupPosts.find(p => p.id === postId);
             const isPostOwner = commentPost?.author_id === currentUserId;
 
-            type MenuItem = { icon: string; label: string; action: () => void; danger?: boolean };
+type MenuItem = { icon: string; label: string; action: () => void; danger?: boolean };
             const items: MenuItem[] = [];
             if (isCommenter) {
               items.push({ icon: "✏️", label: "Edit", action: () => { setEditingCircleComment({ id: ac.id, text: ac.content }); setCircleCommentAction(null); } });
@@ -4407,6 +4701,8 @@ await fetchCirclePosts(group.id, role === "admin" || role === "moderator");
               items.push({ icon: "🗑️", label: "Delete", action: () => handleCircleCommentDelete(ac.id, postId), danger: true });
               if (!(ac as any).is_hidden) items.push({ icon: "😊", label: "Hide Comment", action: () => handleCircleCommentHide(ac.id, postId) });
             }
+            // Reply option for everyone
+            items.push({ icon: "↩️", label: "Reply", action: () => { setReplyToComment(ac); setCircleCommentAction(null); setCommentPostId(commentPostId!); } });
             if (!isCommenter && !isPostOwner && !canModerate) {
               items.push({ icon: "🚨", label: "Report", action: () => handleCircleCommentReport(ac, postId), danger: true });
             }
@@ -4843,11 +5139,40 @@ await fetchCirclePosts(group.id, role === "admin" || role === "moderator");
                     {cat === "all" ? "All" : cat}
                   </button>
                 ))}
+</div>
+              {/* Topic Tag Filter for Discovery */}
+              <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+                <button
+                  onClick={() => setDiscoveryTopicTag("all")}
+                  className={`flex-shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${
+                    discoveryTopicTag === "all"
+                      ? "bg-purple-600 text-white shadow-lg"
+                      : "bg-white text-gray-700 border border-gray-200 hover:border-purple-300 hover:bg-purple-50"
+                  }`}
+                >
+                  All Tags
+                </button>
+                {(() => {
+                  const tags = [...new Set(groups.map(g => g.category).filter(Boolean) as string[])];
+                  return tags.map(tag => (
+                    <button
+                      key={tag}
+                      onClick={() => setDiscoveryTopicTag(tag)}
+                      className={`flex-shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${
+                        discoveryTopicTag === tag
+                          ? "bg-purple-600 text-white shadow-lg"
+                          : "bg-white text-gray-700 border border-gray-200 hover:border-purple-300 hover:bg-purple-50"
+                      }`}
+                    >
+                      #{tag}
+                    </button>
+                  ));
+                })()}
               </div>
             </div>
           </div>
 
-          {/* Filtered Circles Grid */}
+{/* Filtered Circles Grid */}
           {(() => {
             let filtered = [...groups];
             if (discoverySearch.trim()) {
@@ -4859,6 +5184,9 @@ await fetchCirclePosts(group.id, role === "admin" || role === "moderator");
             }
             if (discoveryCategory !== "all") {
               filtered = filtered.filter(g => g.category === discoveryCategory);
+            }
+            if (discoveryTopicTag !== "all") {
+              filtered = filtered.filter(g => g.category === discoveryTopicTag);
             }
             if (discoverySort === "newest") {
               filtered.sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime());
@@ -4884,6 +5212,9 @@ await fetchCirclePosts(group.id, role === "admin" || role === "moderator");
                   }
                   if (discoveryCategory !== "all") {
                     filtered = filtered.filter(g => g.category === discoveryCategory);
+                  }
+                  if (discoveryTopicTag !== "all") {
+                    filtered = filtered.filter(g => g.category === discoveryTopicTag);
                   }
                   if (discoverySort === "newest") {
                     filtered.sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime());
