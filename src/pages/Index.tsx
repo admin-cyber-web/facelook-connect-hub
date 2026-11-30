@@ -748,7 +748,7 @@ const ShowcaseWidget = ({ isAdmin, userId, lang }: { isAdmin: boolean; userId: s
 
   return (
     <div
-      className="min-h-[300px] space-y-3"
+      className="min-h-[180px] space-y-3"
       style={{
         contain: "layout paint",
         isolation: "isolate",
@@ -758,7 +758,7 @@ const ShowcaseWidget = ({ isAdmin, userId, lang }: { isAdmin: boolean; userId: s
     >
       {activeItem && (
         <motion.section
-          className="relative min-h-[300px] w-full aspect-video overflow-hidden rounded-3xl"
+          className="relative min-h-[180px] w-full aspect-video overflow-hidden rounded-3xl"
           style={{
             background: `linear-gradient(135deg, ${activeMeta.glow}, rgba(255,255,255,0.035) 42%, rgba(4,5,20,0.92))`,
             border: `1px solid ${activeMeta.accent}33`,
@@ -910,7 +910,7 @@ const ShowcaseWidget = ({ isAdmin, userId, lang }: { isAdmin: boolean; userId: s
               })}
             </div>
           ) : (
-            <div className="px-4 py-5 text-center">
+            <div className="px-4 py-3 text-center">
               <p className="text-xs font-bold text-white/55">No showcase items yet.</p>
               <p className="mt-1 text-[10px] text-white/30">Add a published item to show a card to users.</p>
             </div>
@@ -3723,26 +3723,7 @@ const PersonalizationView = React.memo(({
 
     return (
       <div className="relative">
-        {/* ── Aurora ambient glows ────────────────────── */}
-        <div className="pointer-events-none absolute inset-0 overflow-hidden" style={{ zIndex: 0 }}>
-          <div style={{
-            position: "absolute", top: -100, left: -60, width: 320, height: 320, borderRadius: "50%",
-            background: "radial-gradient(circle, rgba(139,92,246,0.2) 0%, transparent 70%)",
-            filter: "blur(70px)", willChange: "transform",
-          }} />
-          <div style={{
-            position: "absolute", top: "40%", right: -80, width: 260, height: 260, borderRadius: "50%",
-            background: "radial-gradient(circle, rgba(236,72,153,0.16) 0%, transparent 70%)",
-            filter: "blur(70px)", willChange: "transform",
-          }} />
-          <div style={{
-            position: "absolute", bottom: 60, left: "20%", width: 280, height: 280, borderRadius: "50%",
-            background: "radial-gradient(circle, rgba(245,158,11,0.12) 0%, transparent 70%)",
-            filter: "blur(70px)", willChange: "transform",
-          }} />
-        </div>
-
-        <div className="relative z-10 max-w-[720px] mx-auto px-4 pt-5 pb-10 space-y-4">
+        <div className="relative z-10 max-w-[720px] mx-auto px-4 pt-5 pb-6 space-y-4">
 
           {/* ── Page header ──────────────────────── */}
           <div className="flex items-center gap-3 mb-2">
@@ -5364,11 +5345,11 @@ const PersonalizationView = React.memo(({
             {activeFeature === "Settings" && (
               <ErrorBoundary>
               <div
-                className="relative isolate w-full min-h-screen pb-32"
+                className="relative isolate w-full min-h-screen pb-16"
                 style={{
                   backgroundColor: "#000000",
                   backgroundImage:
-                    "linear-gradient(rgba(0,0,0,0.65), rgba(0,0,0,0.65)), url('https://flicksindiacdn.b-cdn.net/62394d753859943e6a1a36443ef78795-under-512kb.gif')",
+                    "linear-gradient(rgba(0,0,0,0.55), rgba(0,0,0,0.55)), url('https://flicksindiacdn.b-cdn.net/icon/backgrpound.jpg')",
                   backgroundSize: "cover",
                   backgroundPosition: "center",
                   backgroundAttachment: "fixed",
