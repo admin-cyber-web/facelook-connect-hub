@@ -1,4 +1,5 @@
 import { universalShare } from "./universalShare";
+import { isVideoShareUrl } from "./shareMedia";
 
 // ── Universal post sharing util ────────────────────────────────────────────────
 // Goal: when sharing to WhatsApp / Instagram / etc., the receiver gets the
@@ -232,12 +233,18 @@ export async function sharePost(opts: SharePostOptions): Promise<"shared" | "cop
   const headline = headlineRaw || truncateCaption(cleanCaption, 80);
   const shareCaption = headline || truncateCaption(metaDescription || "", 200);
 
+  // A video post stores a Bunny HLS playlist in media_url/video_url; mark it as
+  // a video so the native bridge resolves and attaches the actual video.
+  const wantsVideo =
+    /^(video|reel)/i.test((mediaType || "").trim()) || isVideoShareUrl(mediaUrl);
+
   const outcome = await universalShare({
     title: headline || "Flicks India post",
     text: shareCaption,
     url: postUrl,
     mediaUrl: mediaUrl || undefined,
-    type: /^(video|reel)/i.test(mediaType || "") ? "reel" : "post",
+    mediaType: wantsVideo ? "video" : "image",
+    type: wantsVideo ? "reel" : "post",
   });
 
   if (outcome === "copied") return "copied";

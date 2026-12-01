@@ -6480,13 +6480,18 @@ const [editingFeedComment, setEditingFeedComment] = useState<{
       void sharePost({
         postId: String(post.id),
         caption: post.content || "",
+        // Video posts keep their Bunny HLS playlist in video_url/media_url; pick the
+        // real video first so a poster image (image_url/cover_url) never wins over it.
         mediaUrl:
+          post.video_url ||
           post.media_url ||
           post.image_url ||
           post.image_urls?.[0] ||
-          post.video_url ||
           post.cover_url,
-        mediaType: post.media_type || post.type,
+        mediaType:
+          post.media_type ||
+          post.type ||
+          (post.video_url ? "video" : undefined),
         authorName: post.author || post.author_name || "Flicks India",
         metaTitle: post.meta_title,
         metaDescription: post.meta_description,

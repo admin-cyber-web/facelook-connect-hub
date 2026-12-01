@@ -14,6 +14,8 @@ export interface UniversalShareInput {
   text: string;
   url: string;
   mediaUrl?: string;
+  /** "video" | "reel" for video posts, so the native bridge attaches the video. */
+  mediaType?: string;
   previewUrl?: string;
   authorName?: string;
   canvas?: HTMLCanvasElement;
@@ -25,6 +27,7 @@ export interface ShareTargetInput {
   text: string;
   url: string;
   mediaUrl?: string;
+  mediaType?: string;
   previewUrl?: string;
   authorName?: string;
   type?: PostType;
@@ -58,6 +61,7 @@ export async function launchShareTarget(
     text: input.text,
     url: input.url,
     mediaUrl: input.mediaUrl || input.previewUrl,
+    mediaType: input.mediaType,
   });
   return success ? "opened" : "error";
 }
@@ -68,6 +72,7 @@ export async function universalShare(input: UniversalShareInput): Promise<ShareO
     text: input.text,
     url: input.url,
     mediaUrl: input.mediaUrl || input.previewUrl,
+    mediaType: input.mediaType,
   });
   return success ? "shared-url-only" : "error";
 }

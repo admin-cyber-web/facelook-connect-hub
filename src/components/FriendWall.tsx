@@ -672,6 +672,7 @@ export default function FriendWall({
         postId,
         caption: post.content,
         mediaUrl:
+          post.video_url ||
           post.mediaUrl ||
           post.imageUrl ||
           post.imageUrls?.[0] ||

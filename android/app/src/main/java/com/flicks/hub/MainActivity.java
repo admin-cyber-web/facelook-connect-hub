@@ -64,7 +64,7 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
                     WebView.setWebContentsDebuggingEnabled(true);
                 }
 
-                shareBridge = new AndroidShareBridge(this);
+                shareBridge = new AndroidShareBridge(this, webView);
                 webView.addJavascriptInterface(shareBridge, "AndroidShare");
                 scrollModeBridge = new ScrollModeBridge(this, webView);
                 webView.addJavascriptInterface(scrollModeBridge, "AndroidScroll");

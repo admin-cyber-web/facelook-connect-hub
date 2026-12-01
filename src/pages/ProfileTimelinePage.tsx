@@ -690,6 +690,7 @@ export default function ProfileTimelinePage({
             postId,
             caption: post.content,
             mediaUrl:
+              post.video_url ||
               post.media_url ||
               post.image_url ||
               post.image_urls?.[0] ||

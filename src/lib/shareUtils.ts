@@ -5,6 +5,7 @@
  */
 
 import { toast } from "sonner";
+import { resolveShareMedia } from "./shareMedia";
 
 export interface ShareOptions {
   title?: string;
@@ -85,8 +86,16 @@ export async function copyToClipboard(text: string): Promise<boolean> {
   return false;
 }
 
+/** Failure report posted back by the native Android share bridge. */
+export interface AndroidShareResultPayload {
+  ok?: boolean;
+  reason?: string;
+  mediaUrl?: string;
+}
+
 declare global {
   interface Window {
+    __onAndroidShareResult?: (payload: AndroidShareResultPayload) => void;
     AndroidShare?: {
       shareMedia?: (
         caption: string,
@@ -107,6 +116,29 @@ declare global {
     };
   }
 }
+
+let androidShareListenerRegistered = false;
+
+/**
+ * The native bridge downloads the media after returning, so a failed download
+ * can only be reported this way. Surface the real reason instead of leaving a
+ * silent caption-only share.
+ */
+function registerAndroidShareResultListener(): void {
+  if (androidShareListenerRegistered || typeof window === "undefined") return;
+  androidShareListenerRegistered = true;
+  window.__onAndroidShareResult = (payload) => {
+    if (!payload || payload.ok !== false) return;
+    const reason = (payload.reason || "").trim();
+    toast.error(
+      reason
+        ? `Media file not attached: ${reason}. The post link was shared instead.`
+        : "Media file not attached; the post link was shared instead.",
+    );
+  };
+}
+
+registerAndroidShareResultListener();
 
 /**
  * Convert Bunny.net .m3u8 playlist URLs to high-res video poster thumbnail images.
@@ -138,20 +170,39 @@ export async function shareToSocial(
 ): Promise<boolean> {
   const shareUrl = formatShareUrl(opts.url);
   const message = formatShareMessage(opts.text, shareUrl, opts.authorName);
-  const mediaImageUrl = resolveShareImageThumbnail(opts.mediaUrl) || opts.mediaUrl;
+  const media = resolveShareMedia(opts.mediaUrl, opts.mediaType);
+  // Videos are attached as-is: rewriting a video URL to its poster thumbnail
+  // would share an image instead of the video.
+  const attachUrl =
+    media.kind === "video"
+      ? media.url
+      : resolveShareImageThumbnail(media.url) || media.url;
 
   const encodedMessage = encodeURIComponent(message);
   const encodedUrl = encodeURIComponent(shareUrl);
 
-  console.log(`[Share Debug] Execution starting for ${platform}:`, { shareUrl, mediaUrl: opts.mediaUrl, mediaImageUrl });
+  console.log(`[Share Debug] Execution starting for ${platform}:`, {
+    shareUrl,
+    mediaUrl: opts.mediaUrl,
+    attachUrl,
+    mediaKind: media.kind,
+    mediaError: media.error,
+  });
 
   // 1. Native Android App Bridge Priority (downloads photo/video & sends ACTION_SEND intent directly to app)
   if (typeof window !== "undefined" && window.AndroidShare) {
+    // Never degrade to a silent link-only share: tell the user why media is missing.
+    if (media.error) {
+      toast.error(`Media file not attached: ${media.error}. Sharing the post link instead.`);
+    }
     if (platform === "native") {
-      if (opts.mediaUrl && window.AndroidShare.shareMedia) {
+      if (media.url && window.AndroidShare.shareMedia) {
         try {
-          console.log("[Share Debug] Calling AndroidShare.shareMedia");
-          window.AndroidShare.shareMedia(message, opts.mediaUrl, opts.mediaType || "image");
+          console.log("[Share Debug] Calling AndroidShare.shareMedia", {
+            url: media.url,
+            kind: media.kind,
+          });
+          window.AndroidShare.shareMedia(message, media.url, media.kind);
           return true;
         } catch (e) {
           console.warn("[shareUtils] Android native shareMedia failed:", e);
@@ -172,8 +223,8 @@ export async function shareToSocial(
         const handled = window.AndroidShare.shareToPlatform(
           platform,
           message,
-          opts.mediaUrl || "",
-          opts.mediaType || "image",
+          media.url || "",
+          media.kind,
         );
         if (handled !== false) return true;
       } catch (e) {
@@ -196,9 +247,9 @@ export async function shareToSocial(
 
   // 3. Unified Native Web Share API with File Blob Attachment (Mobile browsers & WebViews)
   if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
-    if (mediaImageUrl && !mediaImageUrl.endsWith(".m3u8")) {
+    if (attachUrl && !media.isHls) {
       try {
-        const res = await fetch(mediaImageUrl, { mode: "cors", cache: "force-cache" });
+        const res = await fetch(attachUrl, { mode: "cors", cache: "force-cache" });
         if (res.ok) {
           const blob = await res.blob();
           const ext = blob.type.startsWith("video/") ? "mp4" : "jpg";

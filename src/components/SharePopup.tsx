@@ -153,12 +153,12 @@ const SharePopup: React.FC<SharePopupProps> = ({ post, onClose, onShare }) => {
 
   const rawMediaUrl =
     post.media_url ||
-    post.thumbnail_url ||
     post.video_url ||
+    post.videoUrl ||
+    post.thumbnail_url ||
     post.image_url ||
     post.mediaUrl ||
     post.imageUrl ||
-    post.videoUrl ||
     post.coverUrl ||
     post.cover_url ||
     post.meta_image ||
