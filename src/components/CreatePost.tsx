@@ -27,10 +27,11 @@ import { sanitizeText } from "@/lib/profanityFilter";
 import { generatePostSEO } from "@/lib/geminiClient";
 import { uploadBunnyImage, uploadBunnyVideo } from "@/lib/bunny";
 import {
-  detectMediaKind,
+  describeMediaFile,
   getMediaKind,
   mediaAttachmentError,
   prepareMediaFile,
+  type MediaKind,
 } from "@/lib/mediaFile";
 import SceneVaultAttachment, { type SceneMood, type SceneVaultDraft } from "./SceneVaultAttachment";
 import { getSmartPostAsset } from "@/utils/smartAssets";
@@ -52,6 +53,9 @@ interface CreatePostProps {
   onReelSelected?: (file: File) => void;
   wallOwnerId?: string;
   wallOwnerName?: string;
+  /** Reason a media pick failed outside this composer (e.g. the share composer). */
+  mediaError?: string | null;
+  onMediaErrorChange?: (message: string | null) => void;
 }
 
 interface ComposerMusicTrack {
@@ -98,6 +102,8 @@ const CreatePost = ({
   onReelSelected,
   wallOwnerId,
   wallOwnerName,
+  mediaError,
+  onMediaErrorChange,
 }: CreatePostProps) => {
   const onlineUserIds = useOnlineUsers();
   const [content, setContent] = useState("");
@@ -109,6 +115,18 @@ const CreatePost = ({
   const [files, setFiles] = useState<File[]>([]);
   const [previews, setPreviews] = useState<string[]>([]);
   const previewUrlsRef = useRef<string[]>([]);
+  // A media pick that failed here or in the share composer blocks publishing, so
+  // a chosen video can never fall through to a caption-only post.
+  const [localMediaError, setLocalMediaError] = useState<string | null>(null);
+  const activeMediaError = localMediaError || mediaError || null;
+  const reportMediaError = (message: string | null) => {
+    setLocalMediaError(message);
+    if (!message) onMediaErrorChange?.(null);
+  };
+  const clearMediaBlock = () => {
+    setLocalMediaError(null);
+    onMediaErrorChange?.(null);
+  };
   const [loading, setLoading] = useState(false);
   const [loadingMsg, setLoadingMsg] = useState("Post Vibe");
   const [videoUploadProgress, setVideoUploadProgress] = useState<number | null>(null);
@@ -349,20 +367,22 @@ const CreatePost = ({
     let cancelled = false;
     void (async () => {
       try {
-        const kind = await detectMediaKind(initialFile);
-        if (cancelled) return;
         const prepared = await prepareMediaFile(initialFile);
         if (cancelled) return;
-        if (kind === "video" && onReelSelected) {
+        if (getMediaKind(prepared) === "video" && onReelSelected) {
+          clearMediaBlock();
           onReelSelected(prepared);
           onClose();
           return;
         }
         replaceMediaSelection([prepared]);
+        clearMediaBlock();
       } catch (err: any) {
         console.error("[CreatePost] Shared media could not be attached:", err);
         if (!cancelled) {
-          toast.error(`Media not attached: ${mediaAttachmentError(err)}`);
+          const message = mediaAttachmentError(err);
+          reportMediaError(message);
+          toast.error(`Media not attached: ${message}`);
         }
       }
     })();
@@ -387,6 +407,7 @@ const CreatePost = ({
       setSelectedMusicTrack(null);
       setMusicFile(null);
       setMusicPickerOpen(false);
+      setLocalMediaError(null);
       setPollEnabled(false);
       setPollQuestion("");
       setPollOptions(["", ""]);
@@ -432,57 +453,68 @@ const CreatePost = ({
    * cannot be read is reported instead of silently publishing a caption-only post.
    */
   const attachSelectedFiles = async (selectedFiles: File[]) => {
-    const classified = await Promise.all(
-      selectedFiles.map(async (selectedFile) => ({
-        file: selectedFile,
-        kind: await detectMediaKind(selectedFile),
-      })),
-    );
+    try {
+      const preparedEntries: { file: File; kind: MediaKind }[] = [];
+      const problems: string[] = [];
 
-    const videoEntry = classified.find((entry) => entry.kind === "video");
-    if (videoEntry) {
-      try {
-        const preparedVideo = await prepareMediaFile(videoEntry.file);
+      for (const selectedFile of selectedFiles) {
+        try {
+          const prepared = await prepareMediaFile(selectedFile);
+          const kind = getMediaKind(prepared);
+          if (!kind) {
+            throw new Error(
+              `${describeMediaFile(prepared)} is not a photo, video or audio file this app can attach.`,
+            );
+          }
+          preparedEntries.push({ file: prepared, kind });
+        } catch (err: any) {
+          console.error("[CreatePost] Selected file could not be attached:", err);
+          problems.push(mediaAttachmentError(err));
+        }
+      }
+
+      const videoEntry = preparedEntries.find((entry) => entry.kind === "video");
+      if (videoEntry) {
+        clearMediaBlock();
         if (onReelSelected) {
-          onReelSelected(preparedVideo);
+          onReelSelected(videoEntry.file);
           onClose();
         } else {
-          replaceMediaSelection([preparedVideo]);
+          replaceMediaSelection([videoEntry.file]);
         }
-      } catch (err: any) {
-        console.error("[CreatePost] Video could not be attached:", err);
-        toast.error(`Video not attached: ${mediaAttachmentError(err)}`);
+        return;
       }
-      return;
-    }
 
-    const preparedImages: File[] = [];
-    const rejected: string[] = [];
-    for (const entry of classified) {
-      if (entry.kind !== "image") {
-        rejected.push(entry.file.name || "an unknown file");
-        continue;
-      }
-      try {
-        preparedImages.push(await prepareMediaFile(entry.file));
-      } catch (err: any) {
-        console.error("[CreatePost] Image could not be attached:", err);
-        rejected.push(entry.file.name || "an image");
-      }
-    }
+      const preparedImages = preparedEntries
+        .filter((entry) => entry.kind === "image")
+        .map((entry) => entry.file);
+      preparedEntries
+        .filter((entry) => entry.kind !== "image")
+        .forEach((entry) =>
+          problems.push(
+            `${describeMediaFile(entry.file)} is an audio file, not a photo. Choose it from the song picker instead.`,
+          ),
+        );
 
-    if (preparedImages.length) {
-      const nextFiles = [...files, ...preparedImages].slice(0, 5);
-      if (files.length + preparedImages.length > 5) {
-        toast.info("You can add up to 5 images per post.");
+      if (preparedImages.length) {
+        const nextFiles = [...files, ...preparedImages].slice(0, 5);
+        if (files.length + preparedImages.length > 5) {
+          toast.info("You can add up to 5 images per post.");
+        }
+        replaceMediaSelection(nextFiles);
+        clearMediaBlock();
       }
-      replaceMediaSelection(nextFiles);
-    }
 
-    if (rejected.length) {
-      toast.error(
-        `Media not attached: ${Array.from(new Set(rejected)).join(", ")} could not be read as a photo or video. Please pick it again from Gallery/Files.`,
-      );
+      if (problems.length) {
+        const message = Array.from(new Set(problems)).join(" ");
+        reportMediaError(message);
+        toast.error(`Media not attached: ${message}`);
+      }
+    } catch (err: any) {
+      console.error("[CreatePost] Media picker failed:", err);
+      const message = mediaAttachmentError(err);
+      reportMediaError(message);
+      toast.error(`Media not attached: ${message}`);
     }
   };
 
@@ -573,6 +605,13 @@ const CreatePost = ({
   const handlePost = async (options?: { publishScene?: boolean }) => {
     const publishScene = options?.publishScene === true;
     if (loading) return;
+    // Never publish a caption-only post after a video/photo pick failed.
+    if (activeMediaError && !files.length) {
+      toast.error(
+        `Media not attached: ${activeMediaError} The post was not published. Attach the video again, or dismiss the error to post without it.`,
+      );
+      return;
+    }
     if (pollEnabled && !publishScene) {
       await handleCreateSurvey();
       return;
@@ -1379,6 +1418,36 @@ const CreatePost = ({
                     onClose={() => setSceneVaultOpen(false)}
                     onPublish={() => { void handlePost({ publishScene: true }); }}
                   />
+
+                  {activeMediaError && (
+                    <div
+                      role="alert"
+                      data-testid="media-attach-error"
+                      className="rounded-2xl border border-rose-300 bg-rose-50 p-3 text-rose-900"
+                    >
+                      <p className="text-[12px] font-black">Media not attached</p>
+                      <p className="mt-1 text-[11px] font-semibold leading-snug">{activeMediaError}</p>
+                      <p className="mt-1 text-[10px] font-bold text-rose-700">
+                        Publishing is blocked while this error is shown, so nothing is posted without your video.
+                      </p>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => openFilePicker(fileInputRef.current)}
+                          className="rounded-full bg-rose-600 px-3 py-1.5 text-[11px] font-black text-white"
+                        >
+                          Choose video again
+                        </button>
+                        <button
+                          type="button"
+                          onClick={clearMediaBlock}
+                          className="rounded-full border border-rose-300 px-3 py-1.5 text-[11px] font-black text-rose-700"
+                        >
+                          Dismiss
+                        </button>
+                      </div>
+                    </div>
+                  )}
 
                   <AnimatePresence>
                     {previews.length > 0 && (

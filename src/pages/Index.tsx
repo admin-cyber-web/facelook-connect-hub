@@ -2464,6 +2464,9 @@ const Index = ({ session, initialAdminOpen, isGuest = false }: { session: Sessio
   const [isUploading, setIsUploading] = useState(false);
   const [isPostOpen, setIsPostOpen] = useState(false);
   const [pendingFile, setPendingFile] = useState<File | null>(null);
+  // Reason a video/photo pick failed, kept until media attaches again so the
+  // composer can refuse to publish a caption-only post in its place.
+  const [pendingMediaError, setPendingMediaError] = useState<string | null>(null);
   const [darkMode, setDarkMode] = useState(
     localStorage.getItem("flicks-dark") !== "false",
   );
@@ -4516,6 +4519,7 @@ const PersonalizationView = React.memo(({
                         // instead of falling through to a caption-only post.
                         const kind = await detectMediaKind(file);
                         const prepared = await prepareMediaFile(file);
+                        setPendingMediaError(null);
                         if (kind === "video") {
                           openReelStudio(prepared);
                           return;
@@ -4524,7 +4528,9 @@ const PersonalizationView = React.memo(({
                         setIsPostOpen(true);
                       } catch (err: any) {
                         console.error("[Index] Selected media could not be attached:", err);
-                        toast.error(`Media not attached: ${mediaAttachmentError(err)}`);
+                        const message = mediaAttachmentError(err);
+                        setPendingMediaError(message);
+                        toast.error(`Media not attached: ${message}`);
                       }
                     })();
                   }}
@@ -5582,6 +5588,8 @@ if (f === "Chat19") { setShowChat19(true); return; }
         onClose={() => { setIsPostOpen(false); setPendingFile(null); }}
         userProfile={profile}
         initialFile={pendingFile}
+        mediaError={pendingMediaError}
+        onMediaErrorChange={setPendingMediaError}
         onReelSelected={(file) => {
           setIsPostOpen(false);
           setPendingFile(null);

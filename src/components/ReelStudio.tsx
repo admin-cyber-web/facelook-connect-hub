@@ -30,9 +30,8 @@ import {
 import BunnyCreatorProcessingOverlay from "@/components/BunnyCreatorProcessingOverlay";
 import { useBunnyVideoStatus } from "@/hooks/useBunnyVideoStatus";
 import {
-  detectMediaKind,
   mediaAttachmentError,
-  prepareMediaFile,
+  prepareVideoFile,
   resolveMediaMimeType,
 } from "@/lib/mediaFile";
 
@@ -130,6 +129,9 @@ export default function ReelStudio({
   const [uploadingBunnyVideoId, setUploadingBunnyVideoId] = useState<string | null>(null);
   const [previewPlaying, setPreviewPlaying] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
+  // A video pick that could not be read blocks publishing, so a reel is never
+  // posted with its caption only.
+  const [videoAttachError, setVideoAttachError] = useState<string | null>(null);
   const bunnyUploadStatus = useBunnyVideoStatus(
     uploadingBunnyVideoId,
     saving && Boolean(uploadingBunnyVideoId),
@@ -251,6 +253,7 @@ export default function ReelStudio({
     // file is resolved and normalised before it reaches the preview or upload.
     if (!initialVideoFile) {
       setVideoFile(null);
+      setVideoAttachError(null);
       return () => {
         cancelled = true;
       };
@@ -258,22 +261,17 @@ export default function ReelStudio({
 
     void (async () => {
       try {
-        const kind = await detectMediaKind(initialVideoFile);
+        const prepared = await prepareVideoFile(initialVideoFile);
         if (cancelled) return;
-        if (kind !== "video") {
-          setVideoFile(null);
-          toast.error(
-            `Video not attached: "${initialVideoFile.name || "the selected file"}" could not be read as a video. Please pick it again from Gallery/Files.`,
-          );
-          return;
-        }
-        const prepared = await prepareMediaFile(initialVideoFile);
-        if (!cancelled) setVideoFile(prepared);
+        setVideoFile(prepared);
+        setVideoAttachError(null);
       } catch (err: any) {
-        console.error("[ReelStudio] Selected video could not be read:", err);
+        console.error("[ReelStudio] Selected video could not be attached:", err);
         if (cancelled) return;
         setVideoFile(null);
-        toast.error(`Video not attached: ${mediaAttachmentError(err)}`);
+        const message = mediaAttachmentError(err);
+        setVideoAttachError(message);
+        toast.error(`Video not attached: ${message}`);
       }
     })();
 
@@ -433,20 +431,17 @@ export default function ReelStudio({
   const handleVideoFile = async (file: File | undefined) => {
     if (!file) return;
     try {
-      const kind = await detectMediaKind(file);
-      if (kind !== "video") {
-        toast.error(
-          `Video not attached: "${file.name || "the selected file"}" could not be read as a video. Please pick it again from Gallery/Files.`,
-        );
-        return;
-      }
-      const prepared = await prepareMediaFile(file);
+      const prepared = await prepareVideoFile(file);
       setPreviewError(null);
       setPreviewPlaying(false);
+      setVideoAttachError(null);
       setVideoFile(prepared);
     } catch (err: any) {
       console.error("[ReelStudio] Video could not be attached:", err);
-      toast.error(`Video not attached: ${mediaAttachmentError(err)}`);
+      const message = mediaAttachmentError(err);
+      setVideoFile(null);
+      setVideoAttachError(message);
+      toast.error(`Video not attached: ${message}`);
     }
   };
 
@@ -457,7 +452,9 @@ export default function ReelStudio({
     }
     if (!videoFile && !reelSettings.videoUrl) {
       toast.error(
-        "Choose a video before publishing — this reel was not posted to avoid a caption-only reel.",
+        videoAttachError
+          ? `Video not attached: ${videoAttachError} The reel was not published, so nothing was posted without your video.`
+          : "Choose a video before publishing — this reel was not posted to avoid a caption-only reel.",
       );
       return;
     }
@@ -756,7 +753,21 @@ const result = isEditing
           </section>
           <div className="grid gap-5 md:grid-cols-[minmax(190px,0.78fr)_1fr]">
             <div className="relative aspect-[9/14] overflow-hidden rounded-3xl border border-lime-900 bg-[#0d190c] shadow-xl">
-              {videoPreviewUrl && previewError ? (
+              {!videoPreviewUrl && videoAttachError ? (
+                <div role="alert" className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-lime-100/75">
+                  <FileVideo size={32} className="text-rose-400" />
+                  <span className="text-sm font-bold">Video not attached</span>
+                  <span className="text-[10px] leading-relaxed">{videoAttachError}</span>
+                  <span className="text-[10px] font-bold text-lime-200/80">Publishing is blocked until a video is attached.</span>
+                  <button
+                    type="button"
+                    onClick={() => videoInputRef.current?.click()}
+                    className="rounded-full bg-[#84cc16] px-4 py-2 text-[11px] font-black text-[#132210]"
+                  >
+                    Choose video again
+                  </button>
+                </div>
+              ) : videoPreviewUrl && previewError ? (
                 <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-lime-100/70">
                   <FileVideo size={32} className="text-[#84cc16]" />
                   <span className="text-sm font-bold">Preview unavailable on this device</span>

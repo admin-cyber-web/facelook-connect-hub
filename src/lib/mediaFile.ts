@@ -178,6 +178,42 @@ function withExtension(name: string, mime: string): string {
   return extension ? `${name}.${extension}` : name;
 }
 
+/** Short, human-readable description of a picked file for error messages. */
+export function describeMediaFile(file?: File | null): string {
+  if (!file) return "the selected file";
+  const name = (file.name || "").trim();
+  const type = normalizeMime(file.type);
+  const size = !file.size
+    ? "0 KB"
+    : file.size >= 1024 * 1024
+      ? `${(file.size / (1024 * 1024)).toFixed(1)} MB`
+      : `${Math.max(1, Math.round(file.size / 1024))} KB`;
+  const parts = [name ? `"${name}"` : "the selected file", size];
+  if (type) parts.push(type);
+  return parts.join(", ");
+}
+
+/**
+ * Read the first bytes of the picked file.
+ *
+ * Android can hand the WebView a `content://` pick that looks fine (size, name
+ * and type are there) but cannot actually be opened, because the permission
+ * grant was not persisted. Reading is the only reliable proof that the video
+ * bytes are available, so a failure here is reported with its real reason
+ * instead of being treated as "unsupported file".
+ */
+async function readPickedHead(file: File, length = 64): Promise<Uint8Array> {
+  try {
+    return await readHead(file, length);
+  } catch (error) {
+    const reason =
+      (error instanceof Error && error.message) || String(error || "");
+    throw new Error(
+      `Android could not open ${describeMediaFile(file)} (${reason || "the app has no read permission for this file"}). Nothing was attached, so pick it again from Gallery/Files; if it keeps failing, copy the video into Downloads and choose it from there.`,
+    );
+  }
+}
+
 /**
  * Validate a picked file and return it with a correct MIME type and extension.
  * Throws a user-readable error when the file cannot be attached.
@@ -188,14 +224,15 @@ export async function prepareMediaFile(file: File): Promise<File> {
   }
   if (!file.size) {
     throw new Error(
-      `"${file.name || "The selected file"}" is empty (0 bytes), so Android could not read it. Please pick it again from Gallery/Files.`,
+      `${describeMediaFile(file)} is empty (0 bytes), so Android could not read it. Please pick it again from Gallery/Files.`,
     );
   }
 
-  const kind = getMediaKind(file) ?? (await detectMediaKind(file));
+  const head = await readPickedHead(file);
+  const kind = getMediaKind(file) ?? kindFromSignature(head);
   if (!kind) {
     throw new Error(
-      `"${file.name || "The selected file"}" is not a supported photo, video or audio file. Please pick it again from Gallery/Files.`,
+      `${describeMediaFile(file)} is not a photo, video or audio file this app can attach: its type, name and file signature were all unrecognised. Please pick it again from Gallery/Files.`,
     );
   }
 
@@ -217,6 +254,22 @@ export async function prepareMediaFile(file: File): Promise<File> {
     console.warn("[mediaFile] Could not re-wrap the selected file:", error);
     return file;
   }
+}
+
+/**
+ * Validate that a picked file is really a video (a photo picked through the
+ * video button must not be uploaded as one), then normalise it for preview and
+ * Bunny Stream metadata.
+ */
+export async function prepareVideoFile(file: File): Promise<File> {
+  const prepared = await prepareMediaFile(file);
+  const kind = getMediaKind(prepared);
+  if (kind !== "video") {
+    throw new Error(
+      `${describeMediaFile(prepared)} is ${kind === "audio" ? "an audio file" : kind === "image" ? "a photo" : "an unknown file"}, not a video. Choose a video from Gallery/Files.`,
+    );
+  }
+  return prepared;
 }
 
 export function mediaAttachmentError(error: unknown, fallback = "the file could not be read."): string {

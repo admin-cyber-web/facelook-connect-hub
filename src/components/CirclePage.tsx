@@ -14,6 +14,7 @@ import { requestShareModal } from "../lib/shareModal";
 import { MagnetButton } from "./MagnetSystem";
 import GlassBackButton from "./GlassBackButton";
 import { maskProfanity, sanitizeText } from "../lib/profanityFilter";
+import { getMediaKind, mediaAttachmentError, prepareMediaFile } from "../lib/mediaFile";
 import {
   Plus, Users, Lock, Globe, Settings, Send,
   Heart, Camera, Shield, X, Check, ImageIcon, Loader2, Trash2,
@@ -494,6 +495,9 @@ const [pendingPosts, setPendingPosts] = useState<GroupPost[]>([]);
   const [postText, setPostText] = useState("");
   const [postMedia, setPostMedia] = useState<File | null>(null);
   const [postMediaPreview, setPostMediaPreview] = useState<string | null>(null);
+  // Kept while a picked video/photo could not be attached, so the circle post
+  // cannot fall back to a caption-only submission.
+  const [postMediaError, setPostMediaError] = useState<string | null>(null);
   const [postTopicTag, setPostTopicTag] = useState<string>("");
   const [postTopicTagFilter, setPostTopicTagFilter] = useState<string>("all");
   const [posting, setPosting] = useState(false);
@@ -1835,18 +1839,43 @@ return { ...prev, [messageId]: arr };
   };
 
   // ═══ Post in Group ═════════════════════════════════════════════════════════════════════════════
+  const handlePostMediaSelect = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      const prepared = await prepareMediaFile(file);
+      setPostMediaError(null);
+      setPostMedia(prepared);
+      setPostMediaPreview(URL.createObjectURL(prepared));
+    } catch (err: any) {
+      console.error("[CirclePage] Selected post media could not be attached:", err);
+      const message = mediaAttachmentError(err);
+      setPostMediaError(message);
+      toast.error(`Media not attached: ${message}`);
+    }
+  };
+
   const handleGroupPost = async () => {
     if (!postText.trim() || !currentUserId || !selectedGroup) return;
+    if (postMediaError && !postMedia) {
+      toast.error(
+        `Media not attached: ${postMediaError} The circle post was not submitted. Pick the video again, or dismiss the error to post text only.`,
+      );
+      return;
+    }
     setPosting(true);
     try {
       let media_url: string | null = null;
       if (postMedia) {
-        const ext = postMedia.name.split(".").pop();
-        const path = `group-posts/${Date.now()}.${ext}`;
+        const extension = postMedia.name.split(".").pop() || "bin";
+        const path = `group-posts/${Date.now()}.${extension}`;
         const { error: upErr } = await supabase.storage.from("circles").upload(path, postMedia, { upsert: true });
-        if (!upErr) {
-          const { data: pub } = supabase.storage.from("circles").getPublicUrl(path);
-          media_url = pub.publicUrl;
+        if (upErr) {
+          throw new Error(`the selected media upload failed: ${upErr.message}`);
+        }
+        const { data: pub } = supabase.storage.from("circles").getPublicUrl(path);
+        media_url = pub.publicUrl;
+        if (!media_url) {
+          throw new Error("the selected media upload did not return a URL");
         }
       }
       const postStatus = canModerate || !selectedGroup.post_approval ? "approved" : "pending";
@@ -1870,9 +1899,14 @@ return { ...prev, [messageId]: arr };
       setPostText("");
       setPostMedia(null);
       setPostMediaPreview(null);
+      setPostMediaError(null);
       setPostTopicTag("");
       await fetchCirclePosts(selectedGroup.id);
       toast.success(postStatus === "pending" ? "Post sent for review." : "Post published.");
+    } catch (err: any) {
+      console.error("[CirclePage] Group post failed:", err);
+      const message = mediaAttachmentError(err, "the post could not be submitted.");
+      toast.error(`Post not submitted: ${message}`);
     } finally {
       setPosting(false);
     }
@@ -3067,7 +3101,7 @@ const sendComment = async () => {
                     />
                     {postMedia && postMediaPreview && (
                       <div className="relative mt-2 w-20 h-20 rounded-lg overflow-hidden">
-                        {postMedia.type.startsWith("video/")
+                        {getMediaKind(postMedia) === "video"
                           ? (
                             <video
                               src={postMediaPreview}
@@ -3083,9 +3117,19 @@ const sendComment = async () => {
                             </video>
                           )
                           : <img src={postMediaPreview} className="w-full h-full object-cover" alt="" loading="lazy" decoding="async"/>}
-                        <button onClick={() => { setPostMedia(null); setPostMediaPreview(null); }} className="absolute top-1 right-1 bg-black/70 rounded-full p-0.5">
+                        <button onClick={() => { setPostMedia(null); setPostMediaPreview(null); setPostMediaError(null); }} className="absolute top-1 right-1 bg-black/70 rounded-full p-0.5">
                           <X size={10} className="text-white" />
                         </button>
+                      </div>
+                    )}
+                    {postMediaError && !postMedia && (
+                      <div role="alert" className="mt-2 rounded-xl border border-rose-400/40 bg-rose-500/10 px-3 py-2">
+                        <p className="text-[11px] font-bold text-rose-200">Media not attached</p>
+                        <p className="mt-0.5 text-[10px] leading-snug text-rose-100/80">{postMediaError}</p>
+                        <div className="mt-1.5 flex gap-2">
+                          <button type="button" onClick={() => mediaInputRef.current?.click()} className="rounded-full bg-rose-500 px-2.5 py-1 text-[10px] font-black text-white">Choose again</button>
+                          <button type="button" onClick={() => setPostMediaError(null)} className="rounded-full border border-rose-400/40 px-2.5 py-1 text-[10px] font-black text-rose-200">Dismiss</button>
+                        </div>
                       </div>
                     )}
                     {/* Topic tag input */}
@@ -3107,7 +3151,7 @@ const sendComment = async () => {
                         <ImageIcon size={16} />
                       </button>
                       <input ref={mediaInputRef} type="file" accept="image/*,video/*" className="hidden"
-                         onChange={e => { const f = e.target.files?.[0]; if (f) { setPostMedia(f); setPostMediaPreview(URL.createObjectURL(f)); } e.target.value = ""; }} />
+                         onChange={e => { const f = e.target.files?.[0]; void handlePostMediaSelect(f); e.target.value = ""; }} />
                       <button
                         onClick={handleGroupPost}
                         disabled={!postText.trim() || posting}
