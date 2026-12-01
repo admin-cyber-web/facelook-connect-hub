@@ -6,9 +6,9 @@
  * browser is on www.flicksindia.online vs flicksindia.online, or http vs https.
  *
  * The Capacitor Android APK loads bundled assets via Capacitor's local server
- * (`https://localhost`), which serves only static `dist/` files — it has no
- * `/api/*` backend. On localhost/Capacitor we fall back to the absolute
- * VITE_API_BASE_URL so API calls still reach the deployed Vercel backend.
+ * (`https://localhost` or `capacitor://localhost`), which serves static `dist/`
+ * files — it has no `/api/*` backend. On localhost/Capacitor we fall back to
+ * absolute VITE_API_BASE_URL so API calls still reach the deployed backend.
  */
 const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL || "https://flicksindia.online"
@@ -30,7 +30,9 @@ export function apiUrl(path: string): string {
     if (
       origin === "http://localhost:5173" ||
       origin.includes("localhost") ||
-      origin.includes("127.0.0.1")
+      origin.includes("127.0.0.1") ||
+      origin.startsWith("capacitor://") ||
+      origin.startsWith("file://")
     ) {
       return `${API_BASE_URL}/${cleanedPath}`;
     }

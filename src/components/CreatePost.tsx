@@ -55,6 +55,35 @@ interface ComposerMusicTrack {
   audio_url: string;
 }
 
+/**
+ * Surface clear diagnostic details (Action/Endpoint, HTTP status, or error code)
+ * when a post request throws a network / "Failed to fetch" error instead of a generic message.
+ */
+function formatPostError(err: any, action = "Post Creation"): string {
+  if (!err) return `${action} failed. Please check your network connection and try again.`;
+
+  const rawMsg = String(err.message || err.error_description || err.details || err || "").trim();
+  const code = err.code ? ` [Code: ${err.code}]` : "";
+  const status = err.status || err.statusCode ? ` [HTTP ${err.status || err.statusCode}]` : "";
+
+  const isNetworkFailure =
+    rawMsg.includes("Failed to fetch") ||
+    rawMsg.includes("NetworkError") ||
+    rawMsg.includes("Network request failed") ||
+    err.name === "TypeError";
+
+  if (isNetworkFailure) {
+    const isOnline = typeof navigator !== "undefined" ? navigator.onLine : true;
+    if (!isOnline) {
+      return `${action} failed: Network offline. Please reconnect to the internet and try again.`;
+    }
+    const details = rawMsg && !rawMsg.includes("Failed to fetch") ? `: ${rawMsg}` : "";
+    return `${action} failed${status}${code}. Details: Network or server endpoint unreachable${details}.`;
+  }
+
+  return `${action} failed${status}${code}: ${rawMsg || "Unknown error"}`;
+}
+
 const CreatePost = ({
   isOpen,
   onClose,
@@ -463,7 +492,7 @@ const CreatePost = ({
       onClose();
     } catch (err: any) {
       console.error("[CreatePost] Poll publish failed:", err);
-      toast.error(err?.message || "Poll could not be published.");
+      toast.error(formatPostError(err, "Poll Publish"));
     } finally {
       setLoading(false);
       setLoadingMsg("Post Vibe");
@@ -881,7 +910,7 @@ const CreatePost = ({
           const isPriority = hasPin || hasTeam;
           const notifText = isPriority
             ? "pinned you in a priority post"
-            : sceneCompanion && notifierIds.has(sceneCompanion.id)
+            : sceneCompanion && nid === sceneCompanion.id
               ? `tagged you in a ${sceneVaultDraft.mood} scene`
             : "mentioned you in a post";
           const rows = Array.from(notifierIds).map(nid => ({
@@ -907,8 +936,8 @@ const CreatePost = ({
       setMusicPickerOpen(false);
       onClose();
     } catch (err: any) {
-      console.error("Error Details:", err);
-      toast.error(`Error: ${err.message || "Post failed."}`);
+      console.error("[CreatePost] Post publish failed:", err);
+      toast.error(formatPostError(err, "Post Creation"));
     } finally {
       setLoading(false);
       setLoadingMsg("Post Vibe");
@@ -967,7 +996,7 @@ const CreatePost = ({
                 <h1 className="pointer-events-none absolute left-1/2 -translate-x-1/2 whitespace-nowrap text-[22px] font-black tracking-[-0.03em] text-[#172554]">
                   {wallOwnerName ? `Post on ${wallOwnerName}'s Timeline` : "Create a Post"}
                 </h1>
-                {content || files.length ? (
+                {Boolean(content || files.length) ? (
                   <button
                     type="button"
                     onClick={handleSaveDraft}

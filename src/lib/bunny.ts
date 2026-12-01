@@ -5,10 +5,11 @@
  *   1. Call `bunny.uploadBunnyVideo(file)` → create a video and obtain a short-lived TUS signature
  *   2. Client uploads video chunks directly to Bunny Stream (50MB cap; API key stays server-side)
  *   3. Call `bunny.uploadImage(file)` → POST /api/upload/image → returns CDN URL
- *   4. All media URLs are stored in DB and rendered from Bunny CDN
+ *   4. All media URLs are stored in DB and rendered from Bunny CDN (with Supabase Storage fallback)
  */
 
 import { apiUrl } from "@/lib/apiUrl";
+import { supabase } from "@/lib/supabaseClient";
 
 export type BunnyVideoResult = {
   videoId: string;
@@ -30,17 +31,23 @@ export type BunnyUploadResult = {
  * Returns video metadata including playback URLs.
  */
 export async function createBunnyVideo(title?: string): Promise<BunnyVideoResult> {
-  const response = await fetch(apiUrl("/api/videos/create"), {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ title }),
-  });
+  const targetUrl = apiUrl("/api/videos/create");
+  let response: Response;
+  try {
+    response = await fetch(targetUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ title }),
+    });
+  } catch (netErr: any) {
+    throw new Error(`Video initialization failed (Endpoint: ${targetUrl}): ${netErr?.message || "Network request failed"}`);
+  }
 
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
-    throw new Error(error.message || "Failed to create Bunny video");
+    throw new Error(`Video initialization failed [HTTP ${response.status}]: ${error.message || "Server error"}`);
   }
 
   return response.json() as Promise<BunnyVideoResult>;
@@ -83,18 +90,24 @@ export async function uploadBunnyVideo(
     `filetype ${encodeBase64(file.type || "application/octet-stream")}`,
     `title ${encodeBase64(file.name)}`,
   ].join(",");
-  const createResponse = await fetch(video.uploadUrl, {
-    method: "POST",
-    headers: {
-      ...authorizationHeaders,
-      "Upload-Length": String(file.size),
-      "Upload-Metadata": metadata,
-    },
-  });
+
+  let createResponse: Response;
+  try {
+    createResponse = await fetch(video.uploadUrl, {
+      method: "POST",
+      headers: {
+        ...authorizationHeaders,
+        "Upload-Length": String(file.size),
+        "Upload-Metadata": metadata,
+      },
+    });
+  } catch (netErr: any) {
+    throw new Error(`Bunny Stream TUS initialization network error: ${netErr?.message || "Failed to fetch"}`);
+  }
 
   if (!createResponse.ok) {
-    const message = await createResponse.text();
-    throw new Error(`Bunny Stream upload initialization failed (${createResponse.status}): ${message}`);
+    const message = await createResponse.text().catch(() => "");
+    throw new Error(`Bunny Stream upload initialization failed [HTTP ${createResponse.status}]: ${message || "Upload rejected"}`);
   }
 
   const location = createResponse.headers.get("Location");
@@ -107,19 +120,24 @@ export async function uploadBunnyVideo(
 
   while (offset < file.size) {
     const chunkEnd = Math.min(offset + chunkSize, file.size);
-    const response = await fetch(uploadUrl, {
-      method: "PATCH", // PATCH to append/UPDATE existing video
-      headers: {
-        ...authorizationHeaders,
-        "Upload-Offset": String(offset),
-        "Content-Type": "application/offset+octet-stream",
-      },
-      body: file.slice(offset, chunkEnd),
-    });
+    let response: Response;
+    try {
+      response = await fetch(uploadUrl, {
+        method: "PATCH", // PATCH to append/UPDATE existing video
+        headers: {
+          ...authorizationHeaders,
+          "Upload-Offset": String(offset),
+          "Content-Type": "application/offset+octet-stream",
+        },
+        body: file.slice(offset, chunkEnd),
+      });
+    } catch (chunkErr: any) {
+      throw new Error(`Bunny Stream chunk upload network error at offset ${offset}: ${chunkErr?.message || "Failed to fetch"}`);
+    }
 
     if (!response.ok) {
-      const message = await response.text();
-      throw new Error(`Bunny Stream upload failed (${response.status}): ${message}`);
+      const message = await response.text().catch(() => "");
+      throw new Error(`Bunny Stream upload failed [HTTP ${response.status}]: ${message || "Chunk rejected"}`);
     }
 
     const nextOffset = Number(response.headers.get("Upload-Offset"));
@@ -140,21 +158,50 @@ function encodeBase64(value: string): string {
 }
 
 /**
- * Upload an image/file to Bunny Storage.
- * Returns the permanent CDN URL.
+ * Upload an image/file to Bunny Storage with automatic Supabase Storage fallback.
+ * Returns the permanent CDN or storage URL.
  */
 export async function uploadBunnyImage(file: File): Promise<BunnyUploadResult> {
-  const response = await fetch(apiUrl("/api/upload/image"), {
-    method: "POST",
-    body: formDataFromFile(file),
-  });
+  const endpoint = apiUrl("/api/upload/image");
 
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    throw new Error(error.message || "Failed to upload image to Bunny Storage");
+  // 1. Primary: Try upload via Bunny Storage API endpoint
+  try {
+    const response = await fetch(endpoint, {
+      method: "POST",
+      body: formDataFromFile(file),
+    });
+
+    if (response.ok) {
+      const data = await response.json().catch(() => ({}));
+      if (data?.url) {
+        return data as BunnyUploadResult;
+      }
+    } else {
+      const errJson = await response.json().catch(() => ({}));
+      console.warn(`[uploadBunnyImage] Primary upload returned HTTP ${response.status}:`, errJson);
+    }
+  } catch (err: any) {
+    console.warn(`[uploadBunnyImage] Primary upload (${endpoint}) failed, attempting Supabase Storage fallback:`, err?.message || err);
   }
 
-  return response.json() as Promise<BunnyUploadResult>;
+  // 2. Fallback: Direct upload via Supabase Storage bucket 'posts'
+  try {
+    const ext = file.name.split(".").pop() || "jpg";
+    const path = `post_${Date.now()}_${Math.random().toString(36).slice(2, 9)}.${ext}`;
+    const { error: uploadError } = await supabase.storage.from("posts").upload(path, file, { upsert: true });
+    if (uploadError) {
+      throw new Error(`Supabase Storage upload error [Code: ${uploadError.name || "STORAGE_ERR"}]: ${uploadError.message}`);
+    }
+    const { data: { publicUrl } } = supabase.storage.from("posts").getPublicUrl(path);
+    if (publicUrl) {
+      return { url: publicUrl };
+    }
+  } catch (fallbackErr: any) {
+    console.error("[uploadBunnyImage] Supabase Storage fallback upload failed:", fallbackErr);
+    throw new Error(`Media upload failed (Action: Image Upload, Primary: ${endpoint}): ${fallbackErr.message || "Network request failed"}`);
+  }
+
+  throw new Error(`Media upload failed (Action: Image Upload, Primary: ${endpoint}): Unable to obtain public image URL`);
 }
 
 /**
