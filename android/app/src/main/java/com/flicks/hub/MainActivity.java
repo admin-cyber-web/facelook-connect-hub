@@ -1,9 +1,13 @@
 package com.flicks.hub;
 
+import android.Manifest;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.View;
@@ -15,10 +19,15 @@ import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
 import ee.forgr.capacitor.social.login.ModifiedMainActivityForSocialLoginPlugin;
 import ee.forgr.capacitor.social.login.SocialLoginPlugin;
+import java.util.ArrayList;
+import java.util.List;
 
 public class MainActivity extends BridgeActivity implements ModifiedMainActivityForSocialLoginPlugin {
 
     private static final String TAG = "FlicksNative";
+    private static final int APP_PERMISSIONS_REQUEST_CODE = 4211;
+    private static final String PERMISSIONS_PREFS = "flicks_native_permissions";
+    private static final String PERMISSIONS_ASKED_KEY = "app_permissions_asked_v1";
     private AndroidShareBridge shareBridge;
     private ScrollModeBridge scrollModeBridge;
 
@@ -107,7 +116,69 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
                 webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
                 webView.setVerticalScrollBarEnabled(true);
                 webView.setHorizontalScrollBarEnabled(false);
+
+                // Gallery, camera/mic, location and notification access must be
+                // granted at runtime on Android 6+, not just declared in the
+                // manifest. Ask once the bundled web app is on screen.
+                final WebView permissionWebView = webView;
+                permissionWebView.postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        requestAppPermissionsIfNeeded();
+                    }
+                }, 1500);
             }
+        }
+    }
+
+    /**
+     * Request the runtime permissions the app actually uses: gallery/media
+     * access (post attachments), camera + microphone (video and voice capture),
+     * location (nearby discovery) and notifications. Only missing permissions
+     * are requested, and the prompt set is shown once per install.
+     */
+    private void requestAppPermissionsIfNeeded() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+            return;
+        }
+
+        List<String> permissions = new ArrayList<>();
+        addPermissionIfMissing(permissions, Manifest.permission.CAMERA);
+        addPermissionIfMissing(permissions, Manifest.permission.RECORD_AUDIO);
+        addPermissionIfMissing(permissions, Manifest.permission.ACCESS_FINE_LOCATION);
+        addPermissionIfMissing(permissions, Manifest.permission.ACCESS_COARSE_LOCATION);
+        if (Build.VERSION.SDK_INT >= 33) {
+            addPermissionIfMissing(permissions, "android.permission.READ_MEDIA_IMAGES");
+            addPermissionIfMissing(permissions, "android.permission.READ_MEDIA_VIDEO");
+            addPermissionIfMissing(permissions, "android.permission.POST_NOTIFICATIONS");
+        } else {
+            addPermissionIfMissing(permissions, Manifest.permission.READ_EXTERNAL_STORAGE);
+        }
+
+        if (permissions.isEmpty()) {
+            return;
+        }
+
+        SharedPreferences prefs = getSharedPreferences(PERMISSIONS_PREFS, MODE_PRIVATE);
+        if (prefs.getBoolean(PERMISSIONS_ASKED_KEY, false)) {
+            return;
+        }
+        prefs.edit().putBoolean(PERMISSIONS_ASKED_KEY, true).apply();
+
+        try {
+            requestPermissions(permissions.toArray(new String[0]), APP_PERMISSIONS_REQUEST_CODE);
+        } catch (Exception e) {
+            Log.w(TAG, "Runtime permission request failed: " + e.getMessage());
+        }
+    }
+
+    private void addPermissionIfMissing(List<String> permissions, String permission) {
+        if (permission == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+            return;
+        }
+        if (checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED
+                && !permissions.contains(permission)) {
+            permissions.add(permission);
         }
     }
 

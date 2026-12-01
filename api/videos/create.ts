@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 
 type VideoCreateRequest = {
   method?: string;
-  body?: { title?: unknown };
+  body?: unknown;
 };
 
 type VideoCreateResponse = {
@@ -11,11 +11,33 @@ type VideoCreateResponse = {
   setHeader: (name: string, value: string) => void;
 };
 
+// The Capacitor Android WebView loads the app from https://localhost, so every
+// call here is cross-origin and JSON bodies always trigger a preflight. These
+// headers (plus a redirect-free host) are what make that preflight succeed.
 const corsHeaders: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS, PUT, DELETE",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Requested-With",
+  "Access-Control-Max-Age": "86400",
+  "Vary": "Origin",
 };
+
+/**
+ * Accept a parsed JSON body as well as a raw text/plain body. Some hosts hand
+ * the function an unparsed string when the content type is not JSON, and the
+ * generated title must still be honoured instead of silently dropped.
+ */
+function parseBody(body: unknown): { title?: unknown } {
+  if (typeof body === "string") {
+    try {
+      const parsed = JSON.parse(body);
+      return parsed && typeof parsed === "object" ? (parsed as { title?: unknown }) : {};
+    } catch {
+      return {};
+    }
+  }
+  return body && typeof body === "object" ? (body as { title?: unknown }) : {};
+}
 
 export default async function handler(req: VideoCreateRequest, res: VideoCreateResponse) {
   // Handle CORS preflight (OPTIONS) immediately with 204 No Content
@@ -41,8 +63,9 @@ export default async function handler(req: VideoCreateRequest, res: VideoCreateR
   }
 
   try {
-    const title = typeof req.body?.title === "string" && req.body.title.trim()
-      ? req.body.title.trim()
+    const body = parseBody(req.body);
+    const title = typeof body.title === "string" && body.title.trim()
+      ? body.title.trim()
       : `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
     const response = await fetch(
       `https://video.bunnycdn.com/library/${libraryId}/videos`,

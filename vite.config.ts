@@ -212,8 +212,10 @@ export default defineConfig({
       process.env.VITE_GOOGLE_WEB_CLIENT_ID ||
         "82961323095-8haq8nrdre1l518p4k8pdlhl6boo21ed.apps.googleusercontent.com"
     ),
+    // Canonical host: the apex domain answers with a 307 redirect, which a CORS
+    // preflight cannot follow from the Capacitor WebView (origin https://localhost).
     "import.meta.env.VITE_API_BASE_URL": JSON.stringify(
-      process.env.VITE_API_BASE_URL || "https://flicksindia.online"
+      process.env.VITE_API_BASE_URL || "https://www.flicksindia.online"
     ),
     "import.meta.env.VITE_SUPABASE_URL": JSON.stringify(
       process.env.VITE_SUPABASE_URL ||

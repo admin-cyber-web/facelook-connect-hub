@@ -8,7 +8,7 @@
  *   4. All media URLs are stored in DB and rendered from Bunny CDN (with Supabase Storage fallback)
  */
 
-import { apiUrl } from "@/lib/apiUrl";
+import { apiUrl, apiUrlCandidates } from "@/lib/apiUrl";
 import { supabase } from "@/lib/supabaseClient";
 
 export type BunnyVideoResult = {
@@ -26,31 +26,108 @@ export type BunnyUploadResult = {
   url: string;
 };
 
+/** Bunny video-create request timeout, so a dead endpoint surfaces a reason instead of hanging. */
+const VIDEO_CREATE_TIMEOUT_MS = 20000;
+
+/**
+ * Turn a low-level fetch rejection into an actionable message.
+ *
+ * A bare "Failed to fetch" hides whether the endpoint was unreachable, the
+ * CORS preflight was rejected (e.g. apex → www redirect), or the request timed
+ * out, so the endpoint and the real cause are always included.
+ */
+function describeVideoCreateNetworkError(targetUrl: string, err: unknown): string {
+  const name = err instanceof Error ? err.name : "";
+  const message =
+    (err instanceof Error ? err.message : String(err || "")).trim() ||
+    "Network request failed";
+  if (name === "AbortError") {
+    return `no response within ${Math.round(VIDEO_CREATE_TIMEOUT_MS / 1000)}s (request timed out)`;
+  }
+  if (/failed to fetch|network ?error|load failed|network request failed|connection/i.test(message)) {
+    return `${message} — endpoint unreachable or CORS preflight rejected (${targetUrl})`;
+  }
+  return message;
+}
+
 /**
  * Create a new video in Bunny Stream library.
  * Returns video metadata including playback URLs.
+ *
+ * Cross-origin callers (the Android WebView, origin https://localhost) send a
+ * CORS preflight for this JSON POST. The apex host (`flicksindia.online`)
+ * answers with a 307 redirect, which a preflight cannot follow, so the request
+ * fails as "Failed to fetch". The canonical host is tried first and the
+ * alternate host is used as a fallback before giving up.
  */
 export async function createBunnyVideo(title?: string): Promise<BunnyVideoResult> {
-  const targetUrl = apiUrl("/api/videos/create");
-  let response: Response;
-  try {
-    response = await fetch(targetUrl, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ title }),
-    });
-  } catch (netErr: any) {
-    throw new Error(`Video initialization failed (Endpoint: ${targetUrl}): ${netErr?.message || "Network request failed"}`);
+  const candidateUrls = apiUrlCandidates("/api/videos/create");
+  const failures: string[] = [];
+
+  for (const targetUrl of candidateUrls) {
+    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timeoutId = controller
+      ? setTimeout(() => controller.abort(), VIDEO_CREATE_TIMEOUT_MS)
+      : null;
+
+    let response: Response;
+    try {
+      response = await fetch(targetUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ title }),
+        ...(controller ? { signal: controller.signal } : {}),
+      });
+    } catch (netErr: unknown) {
+      failures.push(`${targetUrl} → ${describeVideoCreateNetworkError(targetUrl, netErr)}`);
+      continue;
+    } finally {
+      if (timeoutId !== null) clearTimeout(timeoutId);
+    }
+
+    if (response.status === 307 || response.status === 308) {
+      failures.push(
+        `${targetUrl} → redirected (HTTP ${response.status}); a CORS preflight cannot follow redirects`,
+      );
+      continue;
+    }
+
+    const responseText = await response.text().catch(() => "");
+    let data: Partial<BunnyVideoResult> & { message?: string; error?: string } = {};
+    if (responseText.trim()) {
+      try {
+        data = JSON.parse(responseText);
+      } catch {
+        data = {};
+      }
+    }
+
+    if (!response.ok) {
+      const reason =
+        data.message ||
+        data.error ||
+        responseText.slice(0, 200) ||
+        response.statusText ||
+        "Server error";
+      throw new Error(
+        `Video initialization failed [HTTP ${response.status}] at ${targetUrl}: ${reason}`,
+      );
+    }
+
+    if (!data.videoId) {
+      throw new Error(
+        `Video initialization failed: ${targetUrl} returned an unexpected response (${responseText.slice(0, 160) || "empty body"})`,
+      );
+    }
+
+    return data as BunnyVideoResult;
   }
 
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    throw new Error(`Video initialization failed [HTTP ${response.status}]: ${error.message || "Server error"}`);
-  }
-
-  return response.json() as Promise<BunnyVideoResult>;
+  throw new Error(
+    `Video initialization failed: ${failures.join(" | ") || "no API endpoint available"}`,
+  );
 }
 
 /**
