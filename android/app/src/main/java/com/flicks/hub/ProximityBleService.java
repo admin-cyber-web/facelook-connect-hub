@@ -109,6 +109,7 @@ public class ProximityBleService extends Service {
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final Map<String, PeerSignal> signals = new HashMap<>();
+    private final Map<String, BluetoothDevice> deviceMap = new HashMap<>();
     private final ArrayDeque<PeerCandidate> candidateQueue = new ArrayDeque<>();
     private final Set<String> queuedTokens = new HashSet<>();
     private final Map<String, Integer> mtuByAddress = new HashMap<>();
@@ -161,6 +162,7 @@ public class ProximityBleService extends Service {
                     emit("signal", data);
                     deliveredProfiles.remove(entry.getKey());
                     queuedTokens.remove(entry.getKey());
+                    deviceMap.remove(entry.getKey());
                     iterator.remove();
                 }
             }
@@ -487,88 +489,7 @@ public class ProximityBleService extends Service {
         }
     }
 
-    private void startCoarseScan() {
-        if (scanner == null || coarseScanCallback != null) return;
-        coarseRunning = true;
-        coarseScanCallback = new ScanCallback() {
-            @Override
-            public void onScanResult(int callbackType, ScanResult result) {
-                observeCoarse(result);
-            }
 
-            @Override
-            public void onBatchScanResults(java.util.List<ScanResult> results) {
-                for (ScanResult result : results) observeCoarse(result);
-            }
-
-            @Override
-            public void onScanFailed(int errorCode) {
-                coarseScanCallback = null;
-                emitStatus("Coarse scan paused (code " + errorCode + ")");
-            }
-        };
-
-        ScanSettings.Builder settingsBuilder = new ScanSettings.Builder()
-                .setScanMode(ScanSettings.SCAN_MODE_LOW_POWER); // Low power for background discovery
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            settingsBuilder.setCallbackType(ScanSettings.CALLBACK_TYPE_ALL_MATCHES);
-        }
-        ScanSettings settings = settingsBuilder.build();
-        ScanFilter filter = new ScanFilter.Builder()
-                .setServiceData(SERVICE_PARCEL_UUID, new byte[] { 0 }, new byte[] { 0 })
-                .build();
-        try {
-            scanner.startScan(Arrays.asList(filter), settings, coarseScanCallback);
-        } catch (SecurityException error) {
-            coarseScanCallback = null;
-            emitStatus("Coarse scanning is unavailable");
-            Log.w("FlicksProximity", "startCoarseScan failed", error);
-        } catch (Exception error) {
-            coarseScanCallback = null;
-            emitStatus("Coarse scanning is unavailable");
-            Log.w("FlicksProximity", "startCoarseScan failed", error);
-        }
-    }
-
-    private void stopCoarseScan() {
-        coarseRunning = false;
-        if (scanner != null && coarseScanCallback != null) {
-            try { scanner.stopScan(coarseScanCallback); } catch (SecurityException ignored) {}
-        }
-        coarseScanCallback = null;
-    }
-
-    private void observeCoarse(ScanResult result) {
-        if (!coarseRunning || result == null || result.getScanRecord() == null) return;
-        byte[] tokenBytes = result.getScanRecord().getServiceData(SERVICE_PARCEL_UUID);
-        if (tokenBytes == null || tokenBytes.length != 8) return;
-        String token = toHex(tokenBytes);
-        if (token.isEmpty() || token.equals(deviceToken) || isRejected(token, "")) return;
-        int rssi = result.getRssi();
-        if (rssi < coarseRssiThreshold) return; // Use coarse mode threshold
-
-        long now = System.currentTimeMillis();
-        PeerSignal signal = signals.get(token);
-        if (signal == null) {
-            signal = new PeerSignal();
-            signals.put(token, signal);
-        }
-        signal.lastStrongSeenAt = now;
-        signal.lastRssi = rssi;
-        signal.strongCount++;
-        if (!signal.active) {
-            signal.active = true;
-            JSONObject data = new JSONObject();
-            try {
-                data.put("peerToken", token);
-                data.put("active", true);
-                data.put("rssi", rssi);
-                data.put("approximateMeters", approximateMeters(rssi));
-                data.put("coarseMode", coarseMode);
-            } catch (JSONException ignored) {}
-            emit("signal", data);
-        }
-    }
 
     private void observe(ScanResult result) {
         if (!running || result == null || result.getScanRecord() == null) return;
@@ -576,6 +497,7 @@ public class ProximityBleService extends Service {
         if (tokenBytes == null || tokenBytes.length != 8) return;
         String token = toHex(tokenBytes);
         if (token.isEmpty() || token.equals(deviceToken) || isRejected(token, "")) return;
+        if (result.getDevice() != null) deviceMap.put(token, result.getDevice());
         int rssi = result.getRssi();
         if (rssi < RSSI_THRESHOLD_DBM) return;
 
@@ -991,6 +913,7 @@ public class ProximityBleService extends Service {
         }
         activeDevice = null;
         signals.clear();
+        deviceMap.clear();
         candidateQueue.clear();
         queuedTokens.clear();
     }
@@ -1056,6 +979,7 @@ public class ProximityBleService extends Service {
         if (tokenBytes == null || tokenBytes.length != 8) return;
         String token = toHex(tokenBytes);
         if (token.isEmpty() || token.equals(deviceToken) || isRejected(token, "")) return;
+        if (result.getDevice() != null) deviceMap.put(token, result.getDevice());
         int rssi = result.getRssi();
         if (rssi < coarseRssiThreshold) return; // Use mode-specific threshold
 
@@ -1152,6 +1076,7 @@ public class ProximityBleService extends Service {
             signals.remove(token);
             deliveredProfiles.remove(token);
             queuedTokens.remove(token);
+            deviceMap.remove(token);
         }
     }
 
@@ -1270,6 +1195,7 @@ public class ProximityBleService extends Service {
     }
 
     private void emitErrorState() {
+        boolean scanning = (scanCallback != null || coarseScanCallback != null);
         String errorState = "";
         if (bluetoothAdapter == null) {
             errorState = "Bluetooth not supported";

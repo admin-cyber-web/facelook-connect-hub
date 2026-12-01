@@ -120,7 +120,7 @@ public class ProximityBlePlugin extends Plugin {
                 == PackageManager.PERMISSION_GRANTED;
     }
 
-    private String getPermissionState(String permission) {
+    private String checkSinglePermissionState(String permission) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return "granted";
         int result = ContextCompat.checkSelfPermission(getContext(), permission);
         if (result == PackageManager.PERMISSION_GRANTED) return "granted";
@@ -235,15 +235,15 @@ public class ProximityBlePlugin extends Plugin {
     public void getPermissionStatus(PluginCall call) {
         JSObject result = new JSObject();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            result.put("bleScan", getPermissionState(Manifest.permission.BLUETOOTH_SCAN));
-            result.put("bleAdvertise", getPermissionState(Manifest.permission.BLUETOOTH_ADVERTISE));
-            result.put("bleConnect", getPermissionState(Manifest.permission.BLUETOOTH_CONNECT));
+            result.put("bleScan", checkSinglePermissionState(Manifest.permission.BLUETOOTH_SCAN));
+            result.put("bleAdvertise", checkSinglePermissionState(Manifest.permission.BLUETOOTH_ADVERTISE));
+            result.put("bleConnect", checkSinglePermissionState(Manifest.permission.BLUETOOTH_CONNECT));
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                result.put("notifications", getPermissionState(Manifest.permission.POST_NOTIFICATIONS));
+                result.put("notifications", checkSinglePermissionState(Manifest.permission.POST_NOTIFICATIONS));
             }
         } else {
-            result.put("fineLocation", getPermissionState(Manifest.permission.ACCESS_FINE_LOCATION));
-            result.put("coarseLocation", getPermissionState(Manifest.permission.ACCESS_COARSE_LOCATION));
+            result.put("fineLocation", checkSinglePermissionState(Manifest.permission.ACCESS_FINE_LOCATION));
+            result.put("coarseLocation", checkSinglePermissionState(Manifest.permission.ACCESS_COARSE_LOCATION));
         }
         call.resolve(result);
     }
