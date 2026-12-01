@@ -26,6 +26,12 @@ import { extractMentionTokens, nameToUsername, Mention } from "@/lib/mentions";
 import { sanitizeText } from "@/lib/profanityFilter";
 import { generatePostSEO } from "@/lib/geminiClient";
 import { uploadBunnyImage, uploadBunnyVideo } from "@/lib/bunny";
+import {
+  detectMediaKind,
+  getMediaKind,
+  mediaAttachmentError,
+  prepareMediaFile,
+} from "@/lib/mediaFile";
 import SceneVaultAttachment, { type SceneMood, type SceneVaultDraft } from "./SceneVaultAttachment";
 import { getSmartPostAsset } from "@/utils/smartAssets";
 import { useOnlineUsers } from "../context/OnlineUsersContext";
@@ -339,9 +345,30 @@ const CreatePost = ({
   );
 
   useEffect(() => {
-    if (initialFile) {
-      replaceMediaSelection([initialFile]);
-    }
+    if (!initialFile) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const kind = await detectMediaKind(initialFile);
+        if (cancelled) return;
+        const prepared = await prepareMediaFile(initialFile);
+        if (cancelled) return;
+        if (kind === "video" && onReelSelected) {
+          onReelSelected(prepared);
+          onClose();
+          return;
+        }
+        replaceMediaSelection([prepared]);
+      } catch (err: any) {
+        console.error("[CreatePost] Shared media could not be attached:", err);
+        if (!cancelled) {
+          toast.error(`Media not attached: ${mediaAttachmentError(err)}`);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [initialFile]);
 
   useEffect(() => {
@@ -398,28 +425,72 @@ const CreatePost = ({
     return { finalUrl: "", type: "text", isYoutube: false };
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const selectedFiles = Array.from(e.target.files || []);
-    if (selectedFiles.length) {
-      const videoFile = selectedFiles.find((selectedFile) =>
-        selectedFile.type.startsWith("video/"),
-      );
-      if (videoFile) {
-        onReelSelected?.(videoFile);
-        onClose();
-        e.target.value = "";
-        return;
+  /**
+   * Android hands the WebView files whose `type` can be empty (content:// URIs),
+   * so the media kind is detected from the type, the file name and the file
+   * signature before anything is routed, previewed or uploaded. A file that
+   * cannot be read is reported instead of silently publishing a caption-only post.
+   */
+  const attachSelectedFiles = async (selectedFiles: File[]) => {
+    const classified = await Promise.all(
+      selectedFiles.map(async (selectedFile) => ({
+        file: selectedFile,
+        kind: await detectMediaKind(selectedFile),
+      })),
+    );
+
+    const videoEntry = classified.find((entry) => entry.kind === "video");
+    if (videoEntry) {
+      try {
+        const preparedVideo = await prepareMediaFile(videoEntry.file);
+        if (onReelSelected) {
+          onReelSelected(preparedVideo);
+          onClose();
+        } else {
+          replaceMediaSelection([preparedVideo]);
+        }
+      } catch (err: any) {
+        console.error("[CreatePost] Video could not be attached:", err);
+        toast.error(`Video not attached: ${mediaAttachmentError(err)}`);
       }
-      const imageFiles = selectedFiles.filter((selectedFile) =>
-        selectedFile.type.startsWith("image/"),
-      );
-      const nextFiles = [...files, ...imageFiles].slice(0, 5);
-      if (files.length + imageFiles.length > 5) {
+      return;
+    }
+
+    const preparedImages: File[] = [];
+    const rejected: string[] = [];
+    for (const entry of classified) {
+      if (entry.kind !== "image") {
+        rejected.push(entry.file.name || "an unknown file");
+        continue;
+      }
+      try {
+        preparedImages.push(await prepareMediaFile(entry.file));
+      } catch (err: any) {
+        console.error("[CreatePost] Image could not be attached:", err);
+        rejected.push(entry.file.name || "an image");
+      }
+    }
+
+    if (preparedImages.length) {
+      const nextFiles = [...files, ...preparedImages].slice(0, 5);
+      if (files.length + preparedImages.length > 5) {
         toast.info("You can add up to 5 images per post.");
       }
       replaceMediaSelection(nextFiles);
     }
+
+    if (rejected.length) {
+      toast.error(
+        `Media not attached: ${Array.from(new Set(rejected)).join(", ")} could not be read as a photo or video. Please pick it again from Gallery/Files.`,
+      );
+    }
+  };
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const selectedFiles = Array.from(e.target.files || []);
     e.target.value = "";
+    if (!selectedFiles.length) return;
+    void attachSelectedFiles(selectedFiles);
   };
 
   useEffect(() => {
@@ -512,7 +583,7 @@ const CreatePost = ({
       toast.error("Choose two valid image files, each 12 MB or smaller.");
       return;
     }
-    if (publishScene && files.some((file) => file.type.startsWith("video/"))) {
+    if (publishScene && files.some((file) => getMediaKind(file) === "video")) {
       toast.error("Remove the video to publish a Scene Vault photo post.");
       return;
     }
@@ -611,7 +682,7 @@ const CreatePost = ({
       }
 
       if (files.length) {
-        if (files[0].type.startsWith("video/")) {
+        if (getMediaKind(files[0]) === "video") {
           mediaType = "video";
           setVideoUploadProgress(0);
           const videoResult = await uploadBunnyVideo(files[0], setVideoUploadProgress);
@@ -644,7 +715,8 @@ const CreatePost = ({
         }
       }
 
-      const canAttachComposerAudio = publishScene || files.some((file) => file.type.startsWith("image/"));
+      const canAttachComposerAudio =
+        publishScene || files.some((file) => getMediaKind(file) === "image");
       let selectedAudioUrl = canAttachComposerAudio ? selectedMusicTrack?.audio_url || null : null;
       if (canAttachComposerAudio && musicFile) {
         setLoadingMsg("Uploading background audio…");
@@ -710,6 +782,18 @@ const CreatePost = ({
         mediaType = smartAsset.type;
         smartAssetSource = smartAsset.source;
         smartAssetKey = smartAsset.key;
+      }
+
+      // Never publish a post whose selected media failed to attach.
+      if (files.length && !finalMediaUrl) {
+        throw new Error(
+          `Media not attached: the selected ${mediaType === "video" ? "video" : "image"} did not return an upload URL, so the post was not published. Please try again.`,
+        );
+      }
+      if (mediaType === "video" && (!bunnyVideo?.videoId || !finalMediaUrl)) {
+        throw new Error(
+          "Media not attached: the video upload finished without a Bunny video ID, so the post was not published. Please try again.",
+        );
       }
 
       setLoadingMsg("Optimizing SEO & Posting…");
@@ -1049,7 +1133,7 @@ const CreatePost = ({
                         type="file"
                         multiple
                         className="sr-only"
-                        accept="image/*,video/*"
+                        accept="image/*,video/*,.mp4,.mov,.m4v,.3gp,.webm,.mkv,.avi,.jpg,.jpeg,.png,.webp,.gif,.heic"
                         onChange={handleFileChange}
                         ref={fileInputRef}
                       />
@@ -1310,7 +1394,7 @@ const CreatePost = ({
                               key={previewUrl}
                               className={`relative overflow-hidden rounded-xl bg-lime-100 ${previews.length === 1 ? "aspect-[16/10]" : "aspect-square"}`}
                             >
-                              {files[index]?.type.startsWith("video/") ? (
+                              {getMediaKind(files[index]) === "video" ? (
                                 <video src={previewUrl} className="h-full w-full object-contain" controls preload="none" />
                               ) : (
                                 <img src={previewUrl} className="h-full w-full object-cover" alt={`Selected image ${index + 1}`} decoding="async" />
@@ -1366,7 +1450,7 @@ const CreatePost = ({
                     )}
                   </AnimatePresence>
 
-                  {(files.some((file) => file.type.startsWith("image/")) || sceneVaultDraft.photos.some(Boolean)) && (
+                  {(files.some((file) => getMediaKind(file) === "image") || sceneVaultDraft.photos.some(Boolean)) && (
                     <section className="rounded-2xl border border-pink-200 bg-gradient-to-r from-white to-rose-50/70 p-3">
                       <div className="flex items-center justify-between gap-3">
                         <div className="flex min-w-0 items-center gap-2.5">

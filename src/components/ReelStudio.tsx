@@ -29,6 +29,12 @@ import {
 } from "@/lib/reelAudioSync";
 import BunnyCreatorProcessingOverlay from "@/components/BunnyCreatorProcessingOverlay";
 import { useBunnyVideoStatus } from "@/hooks/useBunnyVideoStatus";
+import {
+  detectMediaKind,
+  mediaAttachmentError,
+  prepareMediaFile,
+  resolveMediaMimeType,
+} from "@/lib/mediaFile";
 
 export interface ReelMusicTrack {
   id: string;
@@ -123,6 +129,7 @@ export default function ReelStudio({
   const [videoUploadProgress, setVideoUploadProgress] = useState<number | null>(null);
   const [uploadingBunnyVideoId, setUploadingBunnyVideoId] = useState<string | null>(null);
   const [previewPlaying, setPreviewPlaying] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
   const bunnyUploadStatus = useBunnyVideoStatus(
     uploadingBunnyVideoId,
     saving && Boolean(uploadingBunnyVideoId),
@@ -229,7 +236,7 @@ export default function ReelStudio({
 
   useEffect(() => {
     if (!isOpen) return;
-    setVideoFile(initialVideoFile || null);
+    let cancelled = false;
     setCaption(reel?.content || "");
     setAudioFile(null);
     setSelectedTrack(null);
@@ -239,6 +246,40 @@ export default function ReelStudio({
     setMusicOpen(false);
     setMusicQuery("");
     setPreviewPlaying(false);
+
+    // Android can hand over a video with no MIME type (content:// URIs), so the
+    // file is resolved and normalised before it reaches the preview or upload.
+    if (!initialVideoFile) {
+      setVideoFile(null);
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    void (async () => {
+      try {
+        const kind = await detectMediaKind(initialVideoFile);
+        if (cancelled) return;
+        if (kind !== "video") {
+          setVideoFile(null);
+          toast.error(
+            `Video not attached: "${initialVideoFile.name || "the selected file"}" could not be read as a video. Please pick it again from Gallery/Files.`,
+          );
+          return;
+        }
+        const prepared = await prepareMediaFile(initialVideoFile);
+        if (!cancelled) setVideoFile(prepared);
+      } catch (err: any) {
+        console.error("[ReelStudio] Selected video could not be read:", err);
+        if (cancelled) return;
+        setVideoFile(null);
+        toast.error(`Video not attached: ${mediaAttachmentError(err)}`);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
   }, [
     initialVideoFile,
     isOpen,
@@ -272,6 +313,10 @@ export default function ReelStudio({
       cancelled = true;
     };
   }, [isOpen]);
+
+  useEffect(() => {
+    setPreviewError(null);
+  }, [videoPreviewUrl]);
 
   useEffect(() => {
     return () => {
@@ -385,13 +430,24 @@ export default function ReelStudio({
     setMusicOpen(false);
   };
 
-  const handleVideoFile = (file: File | undefined) => {
+  const handleVideoFile = async (file: File | undefined) => {
     if (!file) return;
-    if (!file.type.startsWith("video/")) {
-      toast.error("Please choose a video file.");
-      return;
+    try {
+      const kind = await detectMediaKind(file);
+      if (kind !== "video") {
+        toast.error(
+          `Video not attached: "${file.name || "the selected file"}" could not be read as a video. Please pick it again from Gallery/Files.`,
+        );
+        return;
+      }
+      const prepared = await prepareMediaFile(file);
+      setPreviewError(null);
+      setPreviewPlaying(false);
+      setVideoFile(prepared);
+    } catch (err: any) {
+      console.error("[ReelStudio] Video could not be attached:", err);
+      toast.error(`Video not attached: ${mediaAttachmentError(err)}`);
     }
-    setVideoFile(file);
   };
 
   const saveReel = async () => {
@@ -400,7 +456,9 @@ export default function ReelStudio({
       return;
     }
     if (!videoFile && !reelSettings.videoUrl) {
-      toast.error("Choose a video before publishing.");
+      toast.error(
+        "Choose a video before publishing — this reel was not posted to avoid a caption-only reel.",
+      );
       return;
     }
 
@@ -468,7 +526,21 @@ export default function ReelStudio({
       const videoUrl = videoUpload?.hlsUrl || reelSettings.videoUrl;
       const finalAudioUrl =
         audioUpload?.url || selectedTrack?.audio_url || audioUrl || null;
-      if (!videoUrl) throw new Error("The video upload did not return a secure URL.");
+      if (!videoUrl) {
+        throw new Error(
+          "Video not attached: the upload did not return a secure URL, so the reel was not published. Please try again.",
+        );
+      }
+      if (!/^https?:\/\//i.test(videoUrl)) {
+        throw new Error(
+          "Video not attached: the upload returned an invalid media URL, so the reel was not published. Please try again.",
+        );
+      }
+      if (videoFile && !videoUpload?.videoId) {
+        throw new Error(
+          "Video not attached: Bunny Stream did not confirm the upload, so the reel was not published. Please try again.",
+        );
+      }
 
       const existingMetadata = parseMetadata(reel?.metadata);
       const metadata = {
@@ -480,7 +552,7 @@ export default function ReelStudio({
               bunny_library_id: videoUpload.libraryId,
             }
           : {}),
-        mime_type: videoFile?.type || existingMetadata.mime_type || "video/mp4",
+        mime_type: resolveMediaMimeType(videoFile) || existingMetadata.mime_type || "video/mp4",
         reel_filter: filter,
         filters: filter,
         playback_rate: playbackRate,
@@ -684,7 +756,20 @@ const result = isEditing
           </section>
           <div className="grid gap-5 md:grid-cols-[minmax(190px,0.78fr)_1fr]">
             <div className="relative aspect-[9/14] overflow-hidden rounded-3xl border border-lime-900 bg-[#0d190c] shadow-xl">
-              {videoPreviewUrl ? (
+              {videoPreviewUrl && previewError ? (
+                <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-lime-100/70">
+                  <FileVideo size={32} className="text-[#84cc16]" />
+                  <span className="text-sm font-bold">Preview unavailable on this device</span>
+                  <span className="text-[10px] leading-relaxed">{previewError}</span>
+                  <button
+                    type="button"
+                    onClick={() => videoInputRef.current?.click()}
+                    className="rounded-full bg-[#84cc16] px-4 py-2 text-[11px] font-black text-[#132210]"
+                  >
+                    Choose video again
+                  </button>
+                </div>
+              ) : videoPreviewUrl ? (
                 <video
                   ref={previewVideoRef}
                   src={videoPreviewUrl}
@@ -696,6 +781,12 @@ const result = isEditing
                   preload="metadata"
                   onEnded={() => {
                     previewAudioRef.current?.pause();
+                    setPreviewPlaying(false);
+                  }}
+                  onError={() => {
+                    setPreviewError(
+                      "This video could not be decoded here. The file is still uploaded when you publish; pick it again if you want to see the preview first.",
+                    );
                     setPreviewPlaying(false);
                   }}
                 />
@@ -755,7 +846,7 @@ const result = isEditing
                 <input
                   ref={videoInputRef}
                   type="file"
-                  accept="video/*"
+                  accept="video/*,.mp4,.mov,.m4v,.3gp,.webm,.mkv,.avi"
                   className="hidden"
                   onChange={(event) => {
                     handleVideoFile(event.target.files?.[0]);

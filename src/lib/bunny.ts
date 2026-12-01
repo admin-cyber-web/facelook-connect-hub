@@ -9,6 +9,7 @@
  */
 
 import { apiUrl, apiUrlCandidates } from "@/lib/apiUrl";
+import { resolveMediaMimeType } from "@/lib/mediaFile";
 import { supabase } from "@/lib/supabaseClient";
 
 export type BunnyVideoResult = {
@@ -28,6 +29,31 @@ export type BunnyUploadResult = {
 
 /** Bunny video-create request timeout, so a dead endpoint surfaces a reason instead of hanging. */
 const VIDEO_CREATE_TIMEOUT_MS = 20000;
+
+/** Per-request TUS upload timeout; a stalled mobile connection reports a reason. */
+const TUS_REQUEST_TIMEOUT_MS = 120000;
+
+/**
+ * Run one TUS request with a timeout and an actionable failure message, so a
+ * dropped Android connection does not leave the composer uploading forever.
+ */
+async function tusFetch(url: string, init: RequestInit, label: string): Promise<Response> {
+  if (typeof AbortController === "undefined") return fetch(url, init);
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), TUS_REQUEST_TIMEOUT_MS);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (err: any) {
+    if (err?.name === "AbortError") {
+      throw new Error(
+        `${label} timed out after ${Math.round(TUS_REQUEST_TIMEOUT_MS / 1000)}s. Please check your connection and try again.`,
+      );
+    }
+    throw new Error(`${label} network error: ${err?.message || "Failed to fetch"}`);
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
 
 /**
  * Turn a low-level fetch rejection into an actionable message.
@@ -142,7 +168,9 @@ export async function uploadBunnyVideo(
   onProgress?: (progress: number) => void
 ): Promise<BunnyVideoResult> {
   if (file.size === 0) {
-    throw new Error("Video file is empty.");
+    throw new Error(
+      "The selected video is empty (0 bytes), so Android could not read it. Please pick the video again from Gallery/Files.",
+    );
   }
   if (file.size > 50 * 1024 * 1024) {
     throw new Error(`Video file too large: ${(file.size / 1024 / 1024).toFixed(1)}MB. Max 50MB.`);
@@ -163,24 +191,26 @@ export async function uploadBunnyVideo(
     "VideoId": video.videoId,
     "Tus-Resumable": "1.0.0",
   };
+  // Android can report an empty or application/octet-stream type for a
+  // content:// pick; Bunny needs a real filetype to transcode the upload.
+  const fileMimeType = resolveMediaMimeType(file) || "application/octet-stream";
   const metadata = [
-    `filetype ${encodeBase64(file.type || "application/octet-stream")}`,
+    `filetype ${encodeBase64(fileMimeType)}`,
     `title ${encodeBase64(file.name)}`,
   ].join(",");
 
-  let createResponse: Response;
-  try {
-    createResponse = await fetch(video.uploadUrl, {
+  const createResponse = await tusFetch(
+    video.uploadUrl,
+    {
       method: "POST",
       headers: {
         ...authorizationHeaders,
         "Upload-Length": String(file.size),
         "Upload-Metadata": metadata,
       },
-    });
-  } catch (netErr: any) {
-    throw new Error(`Bunny Stream TUS initialization network error: ${netErr?.message || "Failed to fetch"}`);
-  }
+    },
+    "Bunny Stream upload initialization",
+  );
 
   if (!createResponse.ok) {
     const message = await createResponse.text().catch(() => "");
@@ -197,9 +227,9 @@ export async function uploadBunnyVideo(
 
   while (offset < file.size) {
     const chunkEnd = Math.min(offset + chunkSize, file.size);
-    let response: Response;
-    try {
-      response = await fetch(uploadUrl, {
+    const response = await tusFetch(
+      uploadUrl,
+      {
         method: "PATCH", // PATCH to append/UPDATE existing video
         headers: {
           ...authorizationHeaders,
@@ -207,10 +237,9 @@ export async function uploadBunnyVideo(
           "Content-Type": "application/offset+octet-stream",
         },
         body: file.slice(offset, chunkEnd),
-      });
-    } catch (chunkErr: any) {
-      throw new Error(`Bunny Stream chunk upload network error at offset ${offset}: ${chunkErr?.message || "Failed to fetch"}`);
-    }
+      },
+      `Bunny Stream upload at offset ${offset}`,
+    );
 
     if (!response.ok) {
       const message = await response.text().catch(() => "");

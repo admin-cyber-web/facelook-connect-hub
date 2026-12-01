@@ -64,6 +64,11 @@ import {
 // DHAYAN DEIN: Sirf ye ek supabase import rehna chahiye
 import { supabase } from "@/lib/supabaseClient";
 import { openFilePicker } from "@/lib/nativeFilePicker";
+import {
+  detectMediaKind,
+  mediaAttachmentError,
+  prepareMediaFile,
+} from "@/lib/mediaFile";
 import { subscribeWhileVisible } from "@/lib/realtimeVisibility";
 import { memGet, memSet, memClear, memDel } from "@/lib/memCache";
 import { isHlsUrl, useHlsVideo } from "@/hooks/useHlsVideo";
@@ -4504,12 +4509,24 @@ const PersonalizationView = React.memo(({
                   userProfile={profile}
                   onOpen={() => setIsPostOpen(true)}
                   onMediaSelect={(file) => {
-                    if (file.type.startsWith("video/")) {
-                      openReelStudio(file);
-                      return;
-                    }
-                    setPendingFile(file);
-                    setIsPostOpen(true);
+                    void (async () => {
+                      try {
+                        // Android can return a shared/picked video without a MIME
+                        // type; resolve it so the video opens in Flicks Studio
+                        // instead of falling through to a caption-only post.
+                        const kind = await detectMediaKind(file);
+                        const prepared = await prepareMediaFile(file);
+                        if (kind === "video") {
+                          openReelStudio(prepared);
+                          return;
+                        }
+                        setPendingFile(prepared);
+                        setIsPostOpen(true);
+                      } catch (err: any) {
+                        console.error("[Index] Selected media could not be attached:", err);
+                        toast.error(`Media not attached: ${mediaAttachmentError(err)}`);
+                      }
+                    })();
                   }}
                 />
 
