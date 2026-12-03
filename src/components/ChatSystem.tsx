@@ -121,22 +121,16 @@ const formatMusicTime = (seconds: number) => {
 };
 
 // ── Messenger-style horizontal swipe action tray for conversation rows ────────
-const SWIPE_ACTION_WIDTH = 64;
-
-type SwipeActionTone = "neutral" | "danger";
+const SWIPE_ACTION_WIDTH = 60;
 
 interface SwipeAction {
   key: string;
   label: string;
   icon: React.ReactNode;
-  tone?: SwipeActionTone;
+  /** Tailwind gradient for the tile — every action gets its own colour. */
+  accent: string;
   onClick: () => void;
 }
-
-const SWIPE_TONE_CLASS: Record<SwipeActionTone, string> = {
-  neutral: "bg-slate-500/95 text-white",
-  danger: "bg-red-500/95 text-white",
-};
 
 /**
  * Conversation row with a swipe-left action tray.
@@ -308,7 +302,7 @@ function SwipeableConversationRow({
     >
       <div
         ref={trayRef}
-        className="absolute inset-y-0 right-0 flex"
+        className="absolute inset-y-0 right-0 flex items-stretch gap-1 p-1 bg-black/25"
         style={{ width: trayWidth }}
       >
         {actions.map((action) => (
@@ -317,15 +311,25 @@ function SwipeableConversationRow({
             type="button"
             tabIndex={isOpen ? 0 : -1}
             aria-hidden={!isOpen}
+            aria-label={action.label}
             onClick={() => {
               onOpenChange(null);
               action.onClick();
             }}
-            style={{ width: SWIPE_ACTION_WIDTH }}
-            className={`flex h-full flex-col items-center justify-center gap-1 px-1 text-center text-[9px] font-black leading-tight ${SWIPE_TONE_CLASS[action.tone || "neutral"]}`}
+            className={`relative flex min-w-0 flex-1 flex-col items-center justify-center gap-1 overflow-hidden rounded-xl px-0.5 text-center text-[9px] font-bold leading-tight text-white shadow-[0_1px_2px_rgba(0,0,0,0.25)] transition-transform duration-150 active:scale-[0.93] ${action.accent}`}
           >
-            {action.icon}
-            <span>{action.label}</span>
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-b from-white/25 via-transparent to-black/20"
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute -top-3 left-1/2 h-8 w-8 -translate-x-1/2 rounded-full bg-white/25 blur-[10px]"
+            />
+            <span className="relative flex h-6 w-6 items-center justify-center rounded-full bg-white/20 ring-1 ring-white/30 backdrop-blur-[1px]">
+              {action.icon}
+            </span>
+            <span className="relative line-clamp-2 w-full">{action.label}</span>
           </button>
         ))}
       </div>
@@ -334,6 +338,7 @@ function SwipeableConversationRow({
         style={{
           transform: `translateX(${offset}px)`,
           transition: dragging ? "none" : "transform 160ms ease-out",
+          boxShadow: isOpen || dragging ? "10px 0 22px rgba(0,0,0,0.35)" : "none",
         }}
       >
         {children}
@@ -514,6 +519,12 @@ const THEME_CFG = {
     text1: "text-white",
     text2: "text-white/75",
     text3: "text-white/55",
+    nameText: "text-[#FFD1D1]",
+    previewText: "text-white/70",
+    previewTextUnread: "text-white",
+    stampUnread: "text-red-300",
+    dangerText: "text-red-300",
+    rowHover: "hover:bg-white/5",
     accent: "bg-[#25D366]",
     accentText: "text-[#25D366]",
     icon: "💬",
@@ -540,6 +551,12 @@ const THEME_CFG = {
     text1: "text-white",
     text2: "text-[#E3FF00]",
     text3: "text-white/40",
+    nameText: "text-[#FCA5A5]",
+    previewText: "text-white/55",
+    previewTextUnread: "text-white",
+    stampUnread: "text-red-300",
+    dangerText: "text-red-300",
+    rowHover: "hover:bg-white/5",
     accent: "bg-[#E3FF00]",
     accentText: "text-[#E3FF00]",
     icon: "⚡",
@@ -563,6 +580,12 @@ const THEME_CFG = {
     text1: "text-[#2c1810]",
     text2: "text-[#7a4a2a]",
     text3: "text-[#8a6d4a]",
+    nameText: "text-[#8B1E1E]",
+    previewText: "text-[#6d5233]",
+    previewTextUnread: "text-[#2c1810]",
+    stampUnread: "text-[#B91C1C]",
+    dangerText: "text-[#B91C1C]",
+    rowHover: "hover:bg-[#0000000d]",
     accent: "bg-[#8b2f39]",
     accentText: "text-[#8b2f39]",
     icon: "📖",
@@ -587,6 +610,12 @@ const THEME_CFG = {
     text1: "text-gray-900",
     text2: "text-[#0066FF]",
     text3: "text-gray-500",
+    nameText: "text-[#991B1B]",
+    previewText: "text-gray-600",
+    previewTextUnread: "text-gray-900",
+    stampUnread: "text-[#B91C1C]",
+    dangerText: "text-[#B91C1C]",
+    rowHover: "hover:bg-black/5",
     accent: "bg-[#E3FF00]",
     accentText: "text-[#0066FF]",
     icon: "🎨",
@@ -5348,11 +5377,11 @@ useEffect(() => {
                             />
                             <div className="flex-1 min-w-0">
                               <p
-                                className={`text-sm font-black truncate ${T.text1}`}
+                                className={`truncate text-sm font-black leading-tight ${T.nameText}`}
                               >
                                 {user.full_name}
                               </p>
-                              <p className={`text-[10px] ${T.text3}`}>
+                              <p className={`mt-0.5 truncate text-[10px] ${T.text3}`}>
                                 @{user.username}
                               </p>
                             </div>
@@ -5412,13 +5441,16 @@ useEffect(() => {
                                     ) : (
                                       <Bell size={16} />
                                     ),
+                                  accent:
+                                    "bg-gradient-to-br from-indigo-500 to-violet-600",
                                   onClick: () => void toggleConversationUnread(c),
                                 },
                                 {
                                   key: "delete",
                                   label: "Delete",
                                   icon: <Trash2 size={16} />,
-                                  tone: "danger",
+                                  accent:
+                                    "bg-gradient-to-br from-rose-500 to-red-600",
                                   onClick: () => deleteConversation(c),
                                 },
                                 {
@@ -5429,20 +5461,24 @@ useEffect(() => {
                                   ) : (
                                     <VolumeX size={16} />
                                   ),
+                                  accent:
+                                    "bg-gradient-to-br from-amber-400 to-orange-500",
                                   onClick: () => toggleMute(c.id),
                                 },
                                 {
                                   key: "block",
                                   label: "Block",
                                   icon: <Ban size={16} />,
-                                  tone: "danger",
+                                  accent:
+                                    "bg-gradient-to-br from-slate-500 to-slate-700",
                                   onClick: () => void blockContact(c),
                                 },
                                 {
                                   key: "unfriend",
                                   label: "Unfriend",
                                   icon: <UserX size={16} />,
-                                  tone: "danger",
+                                  accent:
+                                    "bg-gradient-to-br from-fuchsia-500 to-purple-600",
                                   onClick: () => void unfriendContact(c),
                                 },
                               ]}
@@ -5450,7 +5486,7 @@ useEffect(() => {
                             <motion.div
                               initial={{ opacity: 0, x: -8 }}
                               animate={{ opacity: 1, x: 0 }}
-                              className={`flex items-center gap-3 px-4 py-3.5 hover:bg-white/5 transition-colors cursor-pointer relative ${panelBg}`}
+                              className={`flex items-center gap-3 px-4 py-3 ${T.rowHover} transition-colors cursor-pointer relative ${panelBg}`}
                               onClick={() => handleSelectContact(c)}
                             >
                               <Avatar
@@ -5459,34 +5495,37 @@ useEffect(() => {
                                 online={onlineUsers.has(c.id)}
                               />
                               <div className="flex-1 min-w-0">
-                                <div className="flex items-center justify-between">
+                                <div className="flex items-baseline gap-2">
                                   <p
-                                    className={`text-sm font-black truncate text-white`}
+                                    className={`min-w-0 flex-1 truncate text-[15px] font-black leading-tight ${T.nameText}`}
                                   >
                                     {c.full_name}
                                   </p>
-                                  <p
-                                    className={`text-[10px] font-semibold shrink-0 ml-2 ${(c.unread_count ?? 0) > 0 ? "text-red-400" : T.text3}`}
-                                  >
-                                    {c.last_message_at
-                                      ? formatTime(c.last_message_at)
-                                      : ""}
-                                  </p>
-                                </div>
-                                <div className="flex items-center justify-between gap-1">
-                                  <div className="flex items-center gap-1 min-w-0 flex-1">
-                                    {mutedChats.has(c.id) && (
-                                      <VolumeX size={10} className={T.text3} />
-                                    )}
+                                  {(c.unread_count ?? 0) > 0 || c.last_message_at ? (
                                     <p
-                                      className={`text-xs truncate ${(c.unread_count ?? 0) > 0 ? `font-semibold text-white` : `text-[#1d4ed8]`}`}
+                                      className={`shrink-0 whitespace-nowrap text-[10px] font-semibold leading-tight tabular-nums ${(c.unread_count ?? 0) > 0 ? T.stampUnread : T.text3}`}
                                     >
-                                      {lastMsgPreview(c) ||
-                                        "Start a conversation"}
+                                      {c.last_message_at
+                                        ? formatTime(c.last_message_at)
+                                        : ""}
                                     </p>
-                                  </div>
+                                  ) : null}
+                                </div>
+                                <div className="mt-1 flex items-center gap-1.5">
+                                  {mutedChats.has(c.id) && (
+                                    <VolumeX
+                                      size={11}
+                                      className={`shrink-0 ${T.text3}`}
+                                    />
+                                  )}
+                                  <p
+                                    className={`min-w-0 flex-1 truncate text-xs leading-snug ${(c.unread_count ?? 0) > 0 ? `font-semibold ${T.previewTextUnread}` : T.previewText}`}
+                                  >
+                                    {lastMsgPreview(c) ||
+                                      "Start a conversation"}
+                                  </p>
                                   {(c.unread_count ?? 0) > 0 && (
-                                    <span className="shrink-0 min-w-[20px] h-5 px-1.5 rounded-full bg-red-500 text-white text-[10px] font-black flex items-center justify-center leading-none">
+                                    <span className="flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-red-500 px-1.5 text-[10px] font-black leading-none text-white ring-1 ring-white/25">
                                       {(c.unread_count ?? 0) > 99
                                         ? "99+"
                                         : c.unread_count}
@@ -5564,7 +5603,7 @@ useEffect(() => {
                                         setMsgMenuId(null);
                                         deleteConversation(c);
                                       }}
-                                      className="flex items-center gap-2 w-full px-4 py-3 text-sm font-bold text-red-400 hover:bg-red-500/10"
+                                      className={`flex items-center gap-2 w-full px-4 py-3 text-sm font-bold hover:bg-red-500/10 ${T.dangerText}`}
                                     >
                                       <Trash2 size={14} /> Delete
                                     </button>
@@ -5573,7 +5612,7 @@ useEffect(() => {
                                         setMsgMenuId(null);
                                         void blockContact(c);
                                       }}
-                                      className="flex items-center gap-2 w-full px-4 py-3 text-sm font-bold text-red-400 hover:bg-red-500/10"
+                                      className={`flex items-center gap-2 w-full px-4 py-3 text-sm font-bold hover:bg-red-500/10 ${T.dangerText}`}
                                     >
                                       <Ban size={14} /> Block
                                     </button>
@@ -5582,7 +5621,7 @@ useEffect(() => {
                                         setMsgMenuId(null);
                                         void unfriendContact(c);
                                       }}
-                                      className="flex items-center gap-2 w-full px-4 py-3 text-sm font-bold text-red-400 hover:bg-red-500/10"
+                                      className={`flex items-center gap-2 w-full px-4 py-3 text-sm font-bold hover:bg-red-500/10 ${T.dangerText}`}
                                     >
                                       <UserX size={14} /> Unfriend
                                     </button>
@@ -7465,7 +7504,7 @@ useEffect(() => {
                         {archivedContactsList.map((c) => (
                           <div
                             key={c.id}
-                            className="flex items-center gap-3 px-4 py-3.5 hover:bg-white/5 cursor-pointer"
+                            className={`flex items-center gap-3 px-4 py-3 ${T.rowHover} cursor-pointer`}
                             onClick={() => {
                               handleSelectContact(c);
                               setBottomTab("chat");
@@ -7475,18 +7514,18 @@ useEffect(() => {
                             <Avatar url={c.avatar_url} name={c.full_name} />
                             <div className="flex-1 min-w-0">
                               <p
-                                className={`text-sm font-black truncate ${T.text1}`}
+                                className={`truncate text-sm font-black leading-tight ${T.nameText}`}
                               >
                                 {c.full_name}
                               </p>
-                              <div className="flex items-center justify-between gap-1">
+                              <div className="mt-1 flex items-center justify-between gap-1">
                                 <p
-                                  className={`text-xs truncate flex-1 ${(c.unread_count ?? 0) > 0 ? `font-semibold ${T.text1}` : T.text3}`}
+                                  className={`min-w-0 flex-1 truncate text-xs leading-snug ${(c.unread_count ?? 0) > 0 ? `font-semibold ${T.previewTextUnread}` : T.previewText}`}
                                 >
                                   {lastMsgPreview(c) || "No messages"}
                                 </p>
                                 {(c.unread_count ?? 0) > 0 && (
-                                  <span className="shrink-0 min-w-[20px] h-5 px-1.5 rounded-full bg-red-500 text-white text-[10px] font-black flex items-center justify-center leading-none">
+                                  <span className="flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-red-500 px-1.5 text-[10px] font-black leading-none text-white ring-1 ring-white/25">
                                     {(c.unread_count ?? 0) > 99
                                       ? "99+"
                                       : c.unread_count}
@@ -7539,17 +7578,17 @@ useEffect(() => {
                               <button
                                 key={`mr-${c.id}`}
                                 onClick={() => handleSelectContact(c)}
-                                className="w-full flex items-center gap-3 px-4 py-3 hover:bg-white/5 text-left"
+                                className={`w-full flex items-center gap-3 px-4 py-3 ${T.rowHover} text-left`}
                               >
                                 <Avatar url={c.avatar_url} name={c.full_name} />
                                 <div className="flex-1 min-w-0">
                                   <p
-                                    className={`text-sm font-black truncate ${T.text1}`}
+                                    className={`truncate text-sm font-black leading-tight ${T.nameText}`}
                                   >
                                     {c.full_name}
                                   </p>
                                   <p
-                                    className={`text-[11px] truncate ${T.text3}`}
+                                    className={`mt-1 truncate text-[11px] leading-snug ${T.previewText}`}
                                   >
                                     {c.last_message || "Sent you a message"}
                                   </p>
@@ -7587,11 +7626,11 @@ useEffect(() => {
                               />
                               <div className="flex-1 min-w-0">
                                 <p
-                                  className={`text-sm font-black truncate ${T.text1}`}
+                                  className={`truncate text-sm font-black leading-tight ${T.nameText}`}
                                 >
                                   {req.profile.full_name}
                                 </p>
-                                <p className={`text-[10px] ${T.text3}`}>
+                                <p className={`mt-0.5 truncate text-[10px] ${T.text3}`}>
                                   @{req.profile.username}
                                 </p>
                               </div>
