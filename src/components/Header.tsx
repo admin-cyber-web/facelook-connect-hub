@@ -332,6 +332,24 @@ function extractCommentQuote(content?: string | null): string {
 // the caller falls back to a placeholder tile.
 const REEL_SHARE_TYPES = new Set(["share", "reel_share", "video_share", "post_share"]);
 
+// Notifications whose entity_id points at a `posts` row. Used to batch-fetch
+// the preview (poster + caption) and to route taps to the right viewer.
+const POST_PREVIEW_TYPES = new Set([
+  "like", "like_flick", "comment", "reply", "comment_reply", "mention",
+  "post_mention", "post_pin", "new_post", "wall_post", "share", "hook_share",
+  "reel_share", "video_share", "post_share",
+]);
+
+// Types that render the rich thumbnail + caption preview card in the drawer.
+const PREVIEW_CARD_TYPES = new Set([
+  "like", "like_flick", "comment", "reply", "comment_reply", "mention",
+  "post_mention", "post_pin", "new_post", "wall_post", "share",
+  "reel_share", "video_share", "post_share",
+]);
+
+// Comment alerts should land on the target with the comment sheet open.
+const COMMENT_FOCUS_TYPES = new Set(["comment", "reply", "comment_reply"]);
+
 function isImagePreviewUrl(url?: string | null): url is string {
   return (
     typeof url === "string" &&
@@ -1805,11 +1823,6 @@ const Header = ({
 
   // Post-type notifications whose entity_id refers to a row in the `posts` table
   const fetchNotifications = useCallback(async () => {
-    const POST_MEDIA_TYPES = new Set([
-      "like", "like_flick", "comment", "reply", "comment_reply", "mention",
-      "post_mention", "post_pin", "new_post", "wall_post", "share", "hook_share",
-      "reel_share", "video_share", "post_share",
-    ]);
     if (!userId) return;
     const { data, error } = await supabase
       .from("notifications")
@@ -1862,7 +1875,7 @@ const Header = ({
       const postEntityIds = [
         ...new Set(
           data
-            .filter((n) => POST_MEDIA_TYPES.has(n.type) && n.entity_id)
+            .filter((n) => POST_PREVIEW_TYPES.has(n.type) && n.entity_id)
             .map((n) => n.entity_id as string),
         ),
       ];
@@ -2410,19 +2423,23 @@ const payload = parseNotificationPayload(n.content);
       "report_resolved_cleaned", "report_post_cleaned",
       "post_reported", "post_moderation_safe", "post_moderation_actioned",
     ];
-    // Reel / video shares open the full-screen Reels overlay at that exact reel
-    // (same Facebook-style hand-off the feed uses) instead of the post route.
+    // Reel / video targets open the full-screen Reels overlay at that exact
+    // reel (same Facebook-style hand-off the feed uses) instead of the post
+    // route — this covers like/comment/pin alerts too, not just shares.
     const sharedPostPreview = postId ? postPreviewMap[postId] : undefined;
-    const isReelShare =
-      REEL_SHARE_TYPES.has(n.type) &&
+    const isReelTarget =
+      POST_PREVIEW_TYPES.has(n.type) &&
       Boolean(postId) &&
       (isReelPostKind(entityType) ||
         isReelPostKind(sharedPostPreview?.type) ||
         Boolean(firstNotificationId(payload.reel_id, payload.reelId)));
-    if (isReelShare && postId) {
+    const focusComments = COMMENT_FOCUS_TYPES.has(n.type);
+    if (isReelTarget && postId) {
       setShowNotif(false);
       window.dispatchEvent(
-        new CustomEvent("flicks:open-reels", { detail: { postId } }),
+        new CustomEvent("flicks:open-reels", {
+          detail: { postId, openComments: focusComments },
+        }),
       );
       return;
     }
@@ -2431,7 +2448,7 @@ const payload = parseNotificationPayload(n.content);
       setShowNotif(false);
       // Use global navigation context to navigate to the post
       // This avoids opening a separate modal/detail box and keeps user in feed
-      navigateToPost(postId, true);
+      navigateToPost(postId, focusComments);
       return;
     }
 
@@ -2901,6 +2918,43 @@ const payload = parseNotificationPayload(n.content);
                 <X size={14} />
               </button>
             </div>
+            {(() => {
+              const previewPost = newNotifPreview.entity_id
+                ? postPreviewMap[newNotifPreview.entity_id]
+                : undefined;
+              if (!previewPost || !PREVIEW_CARD_TYPES.has(newNotifPreview.type)) return null;
+              const previewSrc = firstImagePreviewUrl(
+                previewPost.cover_url,
+                previewPost.image_url,
+                previewPost.media_url,
+              );
+              const toastReel = isReelPostKind(previewPost.type);
+              const toastTitle =
+                (previewPost.content || "").trim().slice(0, 80) ||
+                (toastReel ? "Your reel" : "Your post");
+              return (
+                <div className="flex items-center gap-2.5 px-4 pb-3">
+                  <div className="relative w-10 h-10 shrink-0 rounded-lg overflow-hidden" style={{ border: "1px solid #E6DEC8", background: "linear-gradient(135deg, rgba(139,30,30,0.2), rgba(180,50,42,0.1))" }}>
+                    <div className="absolute inset-0 flex items-center justify-center">
+                      {toastReel
+                        ? <Video size={14} style={{ color: "#8B1E1E", opacity: 0.7 }} />
+                        : <Image size={14} style={{ color: "#8B1E1E", opacity: 0.7 }} />}
+                    </div>
+                    {previewSrc && (
+                      <img
+                        src={previewSrc}
+                        alt=""
+                        loading="lazy"
+                        decoding="async"
+                        className="absolute inset-0 w-full h-full object-cover"
+                        onError={(e) => { e.currentTarget.style.display = "none"; }}
+                      />
+                    )}
+                  </div>
+                  <p className="flex-1 min-w-0 truncate text-[11px] font-semibold" style={{ color: "#4B3A2C" }}>{toastTitle}</p>
+                </div>
+              );
+            })()}
             {/* Progress bar — empties over 4.5s to signal auto-dismiss */}
             <motion.div
               initial={{ scaleX: 1 }}
@@ -3074,40 +3128,33 @@ const payload = parseNotificationPayload(n.content);
                           const actorAvatar = isMarketplaceOrder ? null : n._group ? n._group[0]?.actor?.avatar_url : n.actor?.avatar_url;
                           const groupExtra = n._group && n._group.length > 1 ? n._group.length - 1 : 0;
 
-                          // Referenced reel/post — used for the preview and for
-                          // deciding whether a tap should open the Reels viewer.
+                          // Referenced reel/post — powers the preview card and
+                          // decides whether a tap should open the Reels viewer.
                           const entityPreview = n.entity_id ? postPreviewMap[n.entity_id] : undefined;
-                          const shareIsReel =
-                            REEL_SHARE_TYPES.has(n.type) &&
-                            (isReelPostKind(n.entity_type) || isReelPostKind(entityPreview?.type));
-                          // Poster for the share card: notification thumbnail first,
-                          // then the referenced reel's own cover/poster. Only real
-                          // images qualify, so a stream URL can never break the tile.
-                          const sharePreviewSrc = firstImagePreviewUrl(
+                          const reelEntity =
+                            isReelPostKind(n.entity_type) || isReelPostKind(entityPreview?.type);
+                          // Poster: notification thumbnail first, then the referenced
+                          // post/reel cover, image or media (image URLs only, so a
+                          // stream URL can never break the tile).
+                          const previewSrc = firstImagePreviewUrl(
                             richShare?.thumbnail_url,
                             entityPreview?.cover_url,
                             entityPreview?.image_url,
                             entityPreview?.media_url,
                           );
-                          // Legacy share rows store plain text with no JSON payload;
-                          // still show the poster card for a shared reel so the row
-                          // never collapses to a bare line of text.
-                          const showShareCard = Boolean(richShare) || shareIsReel;
-                          const shareTitle =
+                          // Like / comment / pin / share rows all get the card; the
+                          // fallback text keeps legacy rows readable even when the
+                          // post row is gone.
+                          const showEntityPreview =
+                            !isMarketplaceOrder &&
+                            (PREVIEW_CARD_TYPES.has(n.type) || Boolean(richShare));
+                          const previewTitle =
                             richShare?.share_title ||
-                            (entityPreview?.content || "").trim().slice(0, 70) ||
-                            (shareIsReel ? "Shared reel" : "Shared post");
-                          const shareDescription = richShare?.share_description || "";
-
-                          // Post thumbnail for like/comment/reply notifications
-                          const postThumb = (() => {
-                            if (richShare || isMarketplaceOrder || showShareCard) return null; // share cards render their own preview
-                            return firstImagePreviewUrl(
-                              entityPreview?.cover_url,
-                              entityPreview?.image_url,
-                              entityPreview?.media_url,
-                            );
-                          })();
+                            (entityPreview?.content || "").trim().slice(0, 90) ||
+                            (reelEntity ? "Your reel" : "Your post");
+                          const previewMeta =
+                            richShare?.share_description ||
+                            (reelEntity ? "Tap to open this reel" : "Tap to view this post");
 
                           return (
                             <div
@@ -3178,17 +3225,20 @@ const payload = parseNotificationPayload(n.content);
                                     "{action.quote}"
                                   </p>
                                 )}
-                                {/* Reel / post share preview — poster from the
-                                    referenced reel, placeholder if unavailable */}
-                                {showShareCard && (
+                                {/* Rich target preview — poster/thumbnail plus the
+                                    post or reel caption. Missing media falls back
+                                    to a warm placeholder tile. */}
+                                {showEntityPreview && (
                                   <div className="mt-2 flex items-center gap-2.5 rounded-xl p-2 overflow-hidden" style={{ background: "#FAF6EE", border: "1px solid #E6DEC8" }}>
                                     <div className="relative w-12 h-12 shrink-0 rounded-lg overflow-hidden" style={{ border: "1px solid #E6DEC8", background: "linear-gradient(135deg, rgba(139,30,30,0.22), rgba(180,50,42,0.12))" }}>
                                       <div className="absolute inset-0 flex items-center justify-center">
-                                        <Video size={16} style={{ color: "#8B1E1E", opacity: 0.7 }} />
+                                        {reelEntity
+                                          ? <Video size={16} style={{ color: "#8B1E1E", opacity: 0.7 }} />
+                                          : <Image size={16} style={{ color: "#8B1E1E", opacity: 0.7 }} />}
                                       </div>
-                                      {sharePreviewSrc && (
+                                      {previewSrc && (
                                         <img
-                                          src={sharePreviewSrc}
+                                          src={previewSrc}
                                           alt=""
                                           loading="lazy"
                                           decoding="async"
@@ -3196,7 +3246,7 @@ const payload = parseNotificationPayload(n.content);
                                           onError={(e) => { e.currentTarget.style.display = "none"; }}
                                         />
                                       )}
-                                      {shareIsReel && (
+                                      {reelEntity && previewSrc && (
                                         <div className="absolute inset-0 flex items-center justify-center" style={{ background: "linear-gradient(135deg, rgba(58,44,34,0.35), rgba(58,44,34,0.08))" }}>
                                           <div className="w-5 h-5 rounded-full flex items-center justify-center shadow" style={{ background: "#8B1E1E" }}>
                                             <div className="w-0 h-0 border-t-[5px] border-b-[5px] border-l-[7px] border-transparent border-l-white ml-0.5" />
@@ -3205,18 +3255,10 @@ const payload = parseNotificationPayload(n.content);
                                       )}
                                     </div>
                                     <div className="flex-1 min-w-0 py-0.5">
-                                      <p className="text-[11px] font-bold truncate" style={{ color: "#3A2C22" }}>{shareTitle}</p>
-                                      <p className="text-[10px] truncate" style={{ color: "#8A7763" }}>
-                                        {shareDescription || (shareIsReel ? "Tap to open this reel" : "Tap to view this post")}
-                                      </p>
+                                      <p className="text-[11px] font-bold truncate" style={{ color: "#3A2C22" }}>{previewTitle}</p>
+                                      <p className="text-[10px] truncate" style={{ color: "#8A7763" }}>{previewMeta}</p>
                                     </div>
                                   </div>
-                                )}
-                                {/* Post caption snippet for regular post notifications (like, comment, reply, etc.) */}
-                                {postThumb && !richShare && !isMarketplaceOrder && entityPreview?.content && (
-                                  <p className="text-[11px] mt-1 line-clamp-2 leading-relaxed" style={{ color: "#7A6A58" }}>
-                                    {entityPreview.content}
-                                  </p>
                                 )}
                                 {isMarketplaceOrder && (
                                   <div className="mt-2 flex gap-2.5 overflow-hidden rounded-xl p-2.5" style={{ background: "#FAF6EE", border: "1px solid #E6DEC8" }}>
@@ -3240,48 +3282,11 @@ const payload = parseNotificationPayload(n.content);
                                     </div>
                                   </div>
                                 )}
-                                {/* Timestamp + tap-to-view hint */}
+                                {/* Timestamp */}
                                 <div className="flex items-center gap-1.5 mt-1.5">
                                   <p className="text-[10px] font-medium" style={{ color: "#9C8B78" }}>{timeAgo(n.created_at)}</p>
-                                  {(postThumb || sharePreviewSrc) && (
-                                    <span className="text-[9px] font-semibold flex items-center gap-0.5" style={{ color: "#8B1E1E", opacity: 0.85 }}>
-                                      <span>·</span>{" "}
-                                      {shareIsReel || isReelPostKind(entityPreview?.type)
-                                        ? "Tap to open reel"
-                                        : "Tap to view post"}
-                                    </span>
-                                  )}
                                 </div>
                               </div>
-
-                              {/* Post thumbnail — right side */}
-                              {postThumb && (
-                                <div className="shrink-0 w-14 h-14 rounded-xl overflow-hidden relative flex-shrink-0 z-10" style={{ border: "1px solid #E6DEC8", background: "#F4ECDD" }}>
-                                  <img
-                                    src={postThumb}
-                                    alt=""
-                                    className="w-full h-full object-cover transition-transform duration-300 hover:scale-105"
-                                    loading="lazy"
-                                    decoding="async"
-                                    onError={(e) => { (e.target as HTMLImageElement).parentElement!.style.display = "none"; }}
-                                  />
-                                  {/* Video indicator */}
-                                  {(isReelPostKind(entityPreview?.type) ||
-                                    /\.(mp4|webm|mov)/i.test(postThumb)) && (
-                                    <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-black/40 via-black/20 to-transparent">
-                                      <div className="w-5 h-5 rounded-full bg-white/90 flex items-center justify-center shadow-lg">
-                                        <div className="w-0 h-0 border-t-[5px] border-b-[5px] border-l-[7px] border-transparent border-l-black ml-1" />
-                                      </div>
-                                    </div>
-                                  )}
-                                  {/* Photo indicator for images */}
-                                  {entityPreview?.type === "image" && (
-                                    <div className="absolute bottom-1.5 right-1.5 w-4.5 h-4.5 rounded-full bg-white/90 flex items-center justify-center shadow-lg">
-                                      <Image size={9} className="text-slate-800" strokeWidth={2.5} />
-                                    </div>
-                                  )}
-                                </div>
-                              )}
 
                               {/* Unread dot */}
                               {isUnread && (

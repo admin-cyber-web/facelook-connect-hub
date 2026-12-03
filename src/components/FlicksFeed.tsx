@@ -1029,6 +1029,7 @@ type FlickCardProps = {
   currentUserId: string | null;
   onBridgeChat?: (userId: string) => void;
   onEditReel?: (post: FlickPostRow) => void;
+  forceOpenComments?: boolean;
   isAdmin: boolean;
   onPostDeleted?: (postId: string) => void;
   onPostDeleteOptimistic?: (postId: string, post: FlickPostRow) => void;
@@ -1037,7 +1038,7 @@ type FlickCardProps = {
   onVideoInvalid?: (postId: string) => void;
 };
 
-const FlickCard = memo(({ post, isActive, isPreloaded, isNext, isWarmNext, currentUserId, onBridgeChat, onEditReel, isAdmin, onPostDeleted, onPostDeleteOptimistic, onPostDeleteRollback, onUserBanned, onVideoInvalid }: FlickCardProps) => {
+const FlickCard = memo(({ post, isActive, isPreloaded, isNext, isWarmNext, currentUserId, onBridgeChat, onEditReel, forceOpenComments, isAdmin, onPostDeleted, onPostDeleteOptimistic, onPostDeleteRollback, onUserBanned, onVideoInvalid }: FlickCardProps) => {
   const videoRef   = useRef<HTMLVideoElement>(null);
   const audioRef   = useRef<HTMLAudioElement>(null);
   const tapTimer   = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1136,6 +1137,15 @@ const FlickCard = memo(({ post, isActive, isPreloaded, isNext, isWarmNext, curre
   useEffect(() => {
     if (!isActive) setShowComments(false);
   }, [isActive]);
+
+  // Deep-link from a comment notification: open the comment sheet once for the
+  // reel the user tapped. The ref stops a later manual close from re-opening it.
+  const autoOpenedCommentsRef = useRef(false);
+  useEffect(() => {
+    if (!isActive || !forceOpenComments || autoOpenedCommentsRef.current) return;
+    autoOpenedCommentsRef.current = true;
+    setShowComments(true);
+  }, [isActive, forceOpenComments]);
 
   useEffect(() => () => {
     window.dispatchEvent(
@@ -2140,6 +2150,7 @@ type FlicksAppProps = {
   onBridgeChat?: (userId: string) => void;
   onEditReel?: (post: FlickPostRow) => void;
   initialPostId?: string;
+  initialOpenComments?: boolean;
   isAdmin?: boolean;
   currentUserEmail?: string;
   currentUserId?: string;
@@ -2150,6 +2161,7 @@ export default function FlicksApp({
   onBridgeChat,
   onEditReel,
   initialPostId,
+  initialOpenComments = false,
   isAdmin: isAdminProp = false,
   currentUserEmail: currentUserEmailProp,
   currentUserId: currentUserIdProp,
@@ -2860,6 +2872,10 @@ export default function FlicksApp({
                   isPreloaded={isNear}
                   isNext={i === currentIndex + 1}
                   isWarmNext={i === currentIndex + 2}
+                  forceOpenComments={
+                    Boolean(initialOpenComments) &&
+                    (f._raw_id === initialPostId || f.id === initialPostId)
+                  }
                   currentUserId={currentUserId}
                   onBridgeChat={onBridgeChat}
                   onEditReel={onEditReel}

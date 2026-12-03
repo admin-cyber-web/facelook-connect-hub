@@ -2507,6 +2507,7 @@ const Index = ({ session, initialAdminOpen, isGuest = false }: { session: Sessio
   // Chat 19 — anonymous city radar chat (Velvet-Red & Deep Charcoal)
   // Flicks Reels — post id to start at when FameFeed video posts open the overlay
   const [flicksStartPostId, setFlicksStartPostId] = useState<string | null>(null);
+  const [flicksStartOpenComments, setFlicksStartOpenComments] = useState(false);
 
   // Onboarding (first-run modal for new users missing location/interests)
   const [showOnboarding, setShowOnboarding] = useState(false);
@@ -2804,7 +2805,7 @@ const Index = ({ session, initialAdminOpen, isGuest = false }: { session: Sessio
       });
   }, [dataCache, userId]);
 
-  const openFlicks = React.useCallback((postId: string | null = null) => {
+  const openFlicks = React.useCallback((postId: string | null = null, openComments = false) => {
     if (activeFeature === "Fame") {
       fameFeedScrollYRef.current = window.scrollY;
       restoreFameFeedScrollRef.current = true;
@@ -2813,6 +2814,7 @@ const Index = ({ session, initialAdminOpen, isGuest = false }: { session: Sessio
       restoreFameFeedScrollRef.current = false;
     }
     setFlicksStartPostId(postId);
+    setFlicksStartOpenComments(openComments);
     setActiveFeature("Flicks");
   }, [activeFeature]);
 
@@ -2852,8 +2854,8 @@ const Index = ({ session, initialAdminOpen, isGuest = false }: { session: Sessio
   // user can keep swiping vertically through the whole Reels feed from there.
   useEffect(() => {
     const openReelsAt = (event: Event) => {
-      const postId = (event as CustomEvent<{ postId?: string }>).detail?.postId || null;
-      openFlicks(postId);
+      const detail = (event as CustomEvent<{ postId?: string; openComments?: boolean }>).detail;
+      openFlicks(detail?.postId || null, Boolean(detail?.openComments));
     };
     window.addEventListener("flicks:open-reels", openReelsAt as EventListener);
     return () => window.removeEventListener("flicks:open-reels", openReelsAt as EventListener);
@@ -5254,6 +5256,7 @@ const PersonalizationView = React.memo(({
                   onBack={handleFlicksBack}
                   onEditReel={openExistingReel}
                   initialPostId={flicksStartPostId}
+                  initialOpenComments={flicksStartOpenComments}
                   isAdmin={isAppAdmin}
                   currentUserId={userId}
                   currentUserEmail={userEmail}
