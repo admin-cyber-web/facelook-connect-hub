@@ -46,6 +46,8 @@ import {
   Volume2,
   VolumeX,
   UserX,
+  MailOpen,
+  Ban,
   LayoutGrid,
   Info,
   MapPin,
@@ -117,6 +119,228 @@ const formatMusicTime = (seconds: number) => {
   const remainingSeconds = Math.floor(seconds % 60);
   return `${minutes}:${String(remainingSeconds).padStart(2, "0")}`;
 };
+
+// ── Messenger-style horizontal swipe action tray for conversation rows ────────
+const SWIPE_ACTION_WIDTH = 64;
+
+type SwipeActionTone = "neutral" | "danger";
+
+interface SwipeAction {
+  key: string;
+  label: string;
+  icon: React.ReactNode;
+  tone?: SwipeActionTone;
+  onClick: () => void;
+}
+
+const SWIPE_TONE_CLASS: Record<SwipeActionTone, string> = {
+  neutral: "bg-slate-500/95 text-white",
+  danger: "bg-red-500/95 text-white",
+};
+
+/**
+ * Conversation row with a swipe-left action tray.
+ *
+ * Gestures lock to one axis (|dx| > |dy| → horizontal) so the vertical chat-list
+ * scroll is untouched. Only one row is open at a time (`openKey`), a tap outside
+ * closes it, and the tap that ends a swipe is swallowed so it never opens a chat.
+ */
+function SwipeableConversationRow({
+  rowKey,
+  openKey,
+  onOpenChange,
+  actions,
+  rowClassName = "",
+  overflowVisible = false,
+  children,
+}: {
+  rowKey: string;
+  openKey: string | null;
+  onOpenChange: (key: string | null) => void;
+  actions: SwipeAction[];
+  rowClassName?: string;
+  overflowVisible?: boolean;
+  children: React.ReactNode;
+}) {
+  const trayWidth = actions.length * SWIPE_ACTION_WIDTH;
+  const isOpen = openKey === rowKey;
+  const rootRef = useRef<HTMLDivElement>(null);
+  const trayRef = useRef<HTMLDivElement>(null);
+  const lastOffsetRef = useRef(0);
+  const suppressTapRef = useRef(false);
+  const gestureRef = useRef<{
+    startX: number;
+    startY: number;
+    startOffset: number;
+    lock: "h" | "v" | null;
+    moved: boolean;
+  }>({ startX: 0, startY: 0, startOffset: 0, lock: null, moved: false });
+  const [offset, setOffset] = useState(0);
+  const [dragging, setDragging] = useState(false);
+
+  useEffect(() => {
+    const next = isOpen ? -trayWidth : 0;
+    lastOffsetRef.current = next;
+    setOffset(next);
+    setDragging(false);
+  }, [isOpen, trayWidth]);
+
+  // Tap-outside-to-close for the open row.
+  useEffect(() => {
+    if (!isOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const root = rootRef.current;
+      if (root && event.target instanceof Node && root.contains(event.target)) return;
+      onOpenChange(null);
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    return () => document.removeEventListener("pointerdown", onPointerDown, true);
+  }, [isOpen, onOpenChange]);
+
+  const beginGesture = (clientX: number, clientY: number) => {
+    suppressTapRef.current = false;
+    gestureRef.current = {
+      startX: clientX,
+      startY: clientY,
+      startOffset: lastOffsetRef.current,
+      lock: null,
+      moved: false,
+    };
+    if (openKey && openKey !== rowKey) onOpenChange(null);
+  };
+
+  const moveGesture = (clientX: number, clientY: number) => {
+    const gesture = gestureRef.current;
+    const dx = clientX - gesture.startX;
+    const dy = clientY - gesture.startY;
+    if (!gesture.lock) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      gesture.lock = Math.abs(dx) > Math.abs(dy) ? "h" : "v";
+    }
+    if (gesture.lock !== "h") return;
+    gesture.moved = true;
+    const next = Math.max(-trayWidth, Math.min(0, gesture.startOffset + dx));
+    lastOffsetRef.current = next;
+    setDragging(true);
+    setOffset(next);
+  };
+
+  const endGesture = () => {
+    const gesture = gestureRef.current;
+    const movedHorizontally = gesture.lock === "h" && gesture.moved;
+    const shouldOpen = movedHorizontally && lastOffsetRef.current <= -trayWidth * 0.45;
+    if (movedHorizontally) {
+      // Swallow the synthetic click that follows a swipe release.
+      suppressTapRef.current = true;
+      window.setTimeout(() => {
+        suppressTapRef.current = false;
+      }, 400);
+      onOpenChange(shouldOpen ? rowKey : null);
+    } else if (gesture.lock === "v" && isOpen) {
+      onOpenChange(null);
+    }
+    lastOffsetRef.current = shouldOpen ? -trayWidth : 0;
+    setOffset(lastOffsetRef.current);
+    setDragging(false);
+    gestureRef.current = { startX: 0, startY: 0, startOffset: 0, lock: null, moved: false };
+  };
+
+  const handleTouchStart = (event: React.TouchEvent) => {
+    if (event.touches.length !== 1) return;
+    beginGesture(event.touches[0].clientX, event.touches[0].clientY);
+  };
+
+  const handleTouchMove = (event: React.TouchEvent) => {
+    const touch = event.touches[0];
+    if (!touch) return;
+    moveGesture(touch.clientX, touch.clientY);
+  };
+
+  // Mouse drag (desktop) so the tray is reachable without touch.
+  const handleMouseDown = (event: React.MouseEvent) => {
+    if (event.button !== 0) return;
+    beginGesture(event.clientX, event.clientY);
+  };
+
+  const handleMouseMove = (event: React.MouseEvent) => {
+    const gesture = gestureRef.current;
+    if (!gesture.lock && !gesture.moved && event.buttons !== 1) return;
+    moveGesture(event.clientX, event.clientY);
+  };
+
+  const handleMouseUp = () => {
+    if (gestureRef.current.lock === "h" || gestureRef.current.moved) endGesture();
+  };
+
+  const handleClickCapture = (event: React.MouseEvent) => {
+    // Tray buttons live inside this row — their clicks must pass straight through.
+    const tray = trayRef.current;
+    if (tray && event.target instanceof Node && tray.contains(event.target)) return;
+    // A swipe release must not open the chat or fire a row action.
+    if (suppressTapRef.current) {
+      suppressTapRef.current = false;
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+    if (isOpen) {
+      // Tapping the row while the tray is open just closes the tray.
+      event.preventDefault();
+      event.stopPropagation();
+      onOpenChange(null);
+    }
+  };
+
+  return (
+    <div
+      ref={rootRef}
+      className={`relative ${overflowVisible ? "" : "overflow-hidden"}`}
+      style={{ touchAction: "pan-y" }}
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={endGesture}
+      onTouchCancel={endGesture}
+      onMouseDown={handleMouseDown}
+      onMouseMove={handleMouseMove}
+      onMouseUp={handleMouseUp}
+      onMouseLeave={handleMouseUp}
+      onClickCapture={handleClickCapture}
+    >
+      <div
+        ref={trayRef}
+        className="absolute inset-y-0 right-0 flex"
+        style={{ width: trayWidth }}
+      >
+        {actions.map((action) => (
+          <button
+            key={action.key}
+            type="button"
+            tabIndex={isOpen ? 0 : -1}
+            aria-hidden={!isOpen}
+            onClick={() => {
+              onOpenChange(null);
+              action.onClick();
+            }}
+            style={{ width: SWIPE_ACTION_WIDTH }}
+            className={`flex h-full flex-col items-center justify-center gap-1 px-1 text-center text-[9px] font-black leading-tight ${SWIPE_TONE_CLASS[action.tone || "neutral"]}`}
+          >
+            {action.icon}
+            <span>{action.label}</span>
+          </button>
+        ))}
+      </div>
+      <div
+        className={`relative ${rowClassName}`}
+        style={{
+          transform: `translateX(${offset}px)`,
+          transition: dragging ? "none" : "transform 160ms ease-out",
+        }}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
 
 // ── Story media URL resolver ────────────────────────────────────────────────────
 // Stories are uploaded to path "stories/<filename>" WITHIN the "stories" bucket.
@@ -992,6 +1216,20 @@ const ChatSystem: React.FC<ChatSystemProps> = ({
       return new Set();
     }
   });
+  // Conversations cleared with the swipe "Delete" action: contactId → ISO time.
+  // The row stays hidden until the other person sends a newer message.
+  const [deletedChats, setDeletedChats] = useState<Record<string, string>>(() => {
+    try {
+      const parsed = JSON.parse(localStorage.getItem("cx_deleted_chats") || "{}");
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+        ? (parsed as Record<string, string>)
+        : {};
+    } catch {
+      return {};
+    }
+  });
+  // Only one conversation row keeps its swipe tray open at a time.
+  const [openSwipeId, setOpenSwipeId] = useState<string | null>(null);
 
   // ── Online users via Supabase Presence ────────────────────────────────────
   const [onlineUsers, setOnlineUsers] = useState<Set<string>>(new Set());
@@ -1573,6 +1811,13 @@ useEffect(() => {
   useEffect(() => {
     localStorage.setItem("cx_archived", JSON.stringify([...archivedChats]));
   }, [archivedChats]);
+  useEffect(() => {
+    localStorage.setItem("cx_deleted_chats", JSON.stringify(deletedChats));
+  }, [deletedChats]);
+  // The 3-dot popup and the swipe tray are the same action surface — never both.
+  useEffect(() => {
+    if (openSwipeId) setMsgMenuId(null);
+  }, [openSwipeId]);
 
   // ── Love Protect: sync partner ref + load from DB on mount ────────────────
   useEffect(() => {
@@ -3107,6 +3352,7 @@ useEffect(() => {
     setShowEmojiGrid(false);
     setShowInputEmoji(false);
     setMsgMenuId(null);
+    setOpenSwipeId(null);
     setReplyTo(null);
   };
   const handleSelectFromSearch = (user: Profile) => {
@@ -3725,6 +3971,155 @@ useEffect(() => {
       return n;
     });
 
+  // ── Conversation swipe-tray actions ────────────────────────────────────────
+  // Mark as unread flips the persisted read state (messages.seen_at) on the last
+  // received message, so the unread indicator survives refreshes and returns
+  // after a re-open only once the chat is opened again (which marks it seen).
+  const toggleConversationUnread = async (c: ChatContact) => {
+    setOpenSwipeId(null);
+    if (!userId) return;
+    const wasUnread = (c.unread_count ?? 0) > 0;
+    const setUnreadLocally = (count: number) => {
+      setContacts((prev) =>
+        prev.map((x) => (x.id === c.id ? { ...x, unread_count: count } : x)),
+      );
+      setMessageRequests((prev) =>
+        prev.map((x) => (x.id === c.id ? { ...x, unread_count: count } : x)),
+      );
+    };
+
+    if (wasUnread) {
+      setUnreadLocally(0);
+      const { error } = await supabase
+        .from("messages")
+        .update({ seen_at: new Date().toISOString() })
+        .eq("receiver_id", userId)
+        .eq("sender_id", c.id)
+        .is("seen_at", null);
+      if (error) {
+        toast.error("Could not mark as read: " + error.message);
+        scheduleContactsRefresh();
+        return;
+      }
+      toast.success("Marked as read");
+    } else {
+      const { data, error } = await supabase
+        .from("messages")
+        .select("id")
+        .eq("receiver_id", userId)
+        .eq("sender_id", c.id)
+        .order("created_at", { ascending: false })
+        .limit(1);
+      const lastIncoming = (data || [])[0] as { id?: string } | undefined;
+      if (error) {
+        toast.error("Could not mark as unread: " + error.message);
+        return;
+      }
+      if (!lastIncoming?.id) {
+        toast.error("No received message to mark unread.");
+        return;
+      }
+      setUnreadLocally(Math.max(1, c.unread_count ?? 0));
+      const { error: unreadError } = await supabase
+        .from("messages")
+        .update({ seen_at: null })
+        .eq("id", lastIncoming.id);
+      if (unreadError) {
+        toast.error("Could not mark as unread: " + unreadError.message);
+        scheduleContactsRefresh();
+        return;
+      }
+      toast.success("Marked as unread");
+    }
+    void fetchUnseenCount();
+    scheduleContactsRefresh();
+  };
+
+  const deleteConversation = (c: ChatContact) => {
+    setOpenSwipeId(null);
+    if (!c.last_message_at) {
+      toast.error("This chat has no messages to delete.");
+      return;
+    }
+    if (
+      !window.confirm(
+        `Delete this conversation with ${c.full_name}? It comes back when they message you again.`,
+      )
+    )
+      return;
+    const clearedAt = new Date().toISOString();
+    setDeletedChats((prev) => ({ ...prev, [c.id]: clearedAt }));
+    // Drop the preview now so an in-flight refresh cannot flash it back.
+    setContacts((prev) =>
+      prev.map((x) =>
+        x.id === c.id
+          ? {
+              ...x,
+              last_message: "",
+              last_message_at: clearedAt,
+              last_media_type: undefined,
+              unread_count: 0,
+            }
+          : x,
+      ),
+    );
+    if (selectedUser?.id === c.id) setSelectedUser(null);
+    toast.success("Conversation deleted.");
+  };
+
+  const blockContact = async (c: ChatContact) => {
+    setOpenSwipeId(null);
+    if (!userId) return;
+    if (
+      !window.confirm(
+        `Block ${c.full_name}? You will no longer see each other's messages or content.`,
+      )
+    )
+      return;
+    const { error } = await supabase
+      .from("user_blocks")
+      .insert({ blocker_id: userId, blocked_id: c.id });
+    if (error && error.code !== "23505" && !/duplicate/i.test(error.message || "")) {
+      toast.error("Could not block: " + error.message);
+      return;
+    }
+    await supabase
+      .from("friendships")
+      .delete()
+      .or(
+        `and(sender_id.eq.${userId},receiver_id.eq.${c.id}),and(sender_id.eq.${c.id},receiver_id.eq.${userId})`,
+      );
+    const nextBlocked = new Set(blockedUserIdsRef.current);
+    nextBlocked.add(c.id);
+    blockedUserIdsRef.current = nextBlocked;
+    setBlockedUserIds(new Set(nextBlocked));
+    setContacts((prev) => prev.filter((x) => x.id !== c.id));
+    setMessageRequests((prev) => prev.filter((x) => x.id !== c.id));
+    if (selectedUser?.id === c.id) setSelectedUser(null);
+    await Promise.all([fetchFriendships(), fetchContacts()]);
+    toast.success("User blocked.");
+  };
+
+  const unfriendContact = async (c: ChatContact) => {
+    setOpenSwipeId(null);
+    const friendship = friendshipMap.get(c.id);
+    if (!friendship) {
+      toast.error("You are not friends with this user.");
+      return;
+    }
+    if (!window.confirm(`Unfriend ${c.full_name}?`)) return;
+    const { error } = await supabase
+      .from("friendships")
+      .delete()
+      .eq("id", friendship.id);
+    if (error) {
+      toast.error("Could not unfriend: " + error.message);
+      return;
+    }
+    await Promise.all([fetchFriendships(), fetchContacts()]);
+    toast.success("Friend removed.");
+  };
+
   // ── Typing tracker ────────────────────────────────────────────────────────
   const handleTyping = () => {
     const ch = typingChannelRef.current;
@@ -3786,7 +4181,14 @@ useEffect(() => {
     "🥹",
   ];
 
-  const visibleContacts = contacts.filter((c) => !archivedChats.has(c.id));
+  const isConversationDeleted = (c: ChatContact) => {
+    const clearedAt = deletedChats[c.id];
+    if (!clearedAt) return false;
+    return !c.last_message_at || c.last_message_at <= clearedAt;
+  };
+  const visibleContacts = contacts.filter(
+    (c) => !archivedChats.has(c.id) && !isConversationDeleted(c),
+  );
   const archivedContactsList = contacts.filter((c) => archivedChats.has(c.id));
   const filteredMessages = chatSearch.trim()
     ? messages.filter((m) =>
@@ -4990,11 +5392,65 @@ useEffect(() => {
                             Recent Chats
                           </p>
                           {visibleContacts.map((c) => (
-                            <div key={c.id}>
+                            <SwipeableConversationRow
+                              key={c.id}
+                              rowKey={c.id}
+                              openKey={openSwipeId}
+                              onOpenChange={setOpenSwipeId}
+                              rowClassName={panelBg}
+                              overflowVisible={msgMenuId === `contact-${c.id}`}
+                              actions={[
+                                {
+                                  key: "unread",
+                                  label:
+                                    (c.unread_count ?? 0) > 0
+                                      ? "Mark read"
+                                      : "Mark unread",
+                                  icon:
+                                    (c.unread_count ?? 0) > 0 ? (
+                                      <MailOpen size={16} />
+                                    ) : (
+                                      <Bell size={16} />
+                                    ),
+                                  onClick: () => void toggleConversationUnread(c),
+                                },
+                                {
+                                  key: "delete",
+                                  label: "Delete",
+                                  icon: <Trash2 size={16} />,
+                                  tone: "danger",
+                                  onClick: () => deleteConversation(c),
+                                },
+                                {
+                                  key: "mute",
+                                  label: mutedChats.has(c.id) ? "Unmute" : "Mute",
+                                  icon: mutedChats.has(c.id) ? (
+                                    <Volume2 size={16} />
+                                  ) : (
+                                    <VolumeX size={16} />
+                                  ),
+                                  onClick: () => toggleMute(c.id),
+                                },
+                                {
+                                  key: "block",
+                                  label: "Block",
+                                  icon: <Ban size={16} />,
+                                  tone: "danger",
+                                  onClick: () => void blockContact(c),
+                                },
+                                {
+                                  key: "unfriend",
+                                  label: "Unfriend",
+                                  icon: <UserX size={16} />,
+                                  tone: "danger",
+                                  onClick: () => void unfriendContact(c),
+                                },
+                              ]}
+                            >
                             <motion.div
                               initial={{ opacity: 0, x: -8 }}
                               animate={{ opacity: 1, x: 0 }}
-                              className="flex items-center gap-3 px-4 py-3.5 hover:bg-white/5 transition-colors cursor-pointer relative"
+                              className={`flex items-center gap-3 px-4 py-3.5 hover:bg-white/5 transition-colors cursor-pointer relative ${panelBg}`}
                               onClick={() => handleSelectContact(c)}
                             >
                               <Avatar
@@ -5062,6 +5518,23 @@ useEffect(() => {
                                   >
                                     <button
                                       onClick={() => {
+                                        setMsgMenuId(null);
+                                        void toggleConversationUnread(c);
+                                      }}
+                                      className={`flex items-center gap-2 w-full px-4 py-3 text-sm font-bold hover:bg-white/5 ${T.text1}`}
+                                    >
+                                      {(c.unread_count ?? 0) > 0 ? (
+                                        <>
+                                          <MailOpen size={14} /> Mark as read
+                                        </>
+                                      ) : (
+                                        <>
+                                          <Bell size={14} /> Mark as unread
+                                        </>
+                                      )}
+                                    </button>
+                                    <button
+                                      onClick={() => {
                                         toggleMute(c.id);
                                         setMsgMenuId(null);
                                       }}
@@ -5087,19 +5560,27 @@ useEffect(() => {
                                       <EyeOff size={14} /> Hide Chat
                                     </button>
                                     <button
-                                      onClick={async () => {
-                                        const fs = friendshipMap.get(c.id);
-                                        if (!fs) return;
-                                        await supabase
-                                          .from("friendships")
-                                          .delete()
-                                          .eq("id", fs.id);
-                                        await Promise.all([
-                                          fetchFriendships(),
-                                          fetchContacts(),
-                                        ]);
+                                      onClick={() => {
                                         setMsgMenuId(null);
-                                        toast.success("Friend removed.");
+                                        deleteConversation(c);
+                                      }}
+                                      className="flex items-center gap-2 w-full px-4 py-3 text-sm font-bold text-red-400 hover:bg-red-500/10"
+                                    >
+                                      <Trash2 size={14} /> Delete
+                                    </button>
+                                    <button
+                                      onClick={() => {
+                                        setMsgMenuId(null);
+                                        void blockContact(c);
+                                      }}
+                                      className="flex items-center gap-2 w-full px-4 py-3 text-sm font-bold text-red-400 hover:bg-red-500/10"
+                                    >
+                                      <Ban size={14} /> Block
+                                    </button>
+                                    <button
+                                      onClick={() => {
+                                        setMsgMenuId(null);
+                                        void unfriendContact(c);
                                       }}
                                       className="flex items-center gap-2 w-full px-4 py-3 text-sm font-bold text-red-400 hover:bg-red-500/10"
                                     >
@@ -5109,7 +5590,7 @@ useEffect(() => {
                                 )}
                               </AnimatePresence>
                             </motion.div>
-                            </div>
+                            </SwipeableConversationRow>
                           ))}
                     </>
                       )}
