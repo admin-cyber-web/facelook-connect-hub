@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import {
   Bell,
   Search,
@@ -323,6 +323,31 @@ function extractCommentQuote(content?: string | null): string {
     )
     .trim();
   return cleaned;
+}
+
+// ── Reel / post share previews ────────────────────────────────────────────────
+// Share notifications point at a row in `posts` (reels live there as type
+// "video"). Only real poster images can go in an <img> — an HLS playlist or an
+// MP4 stream URL would render as a broken image, so those are filtered out and
+// the caller falls back to a placeholder tile.
+const REEL_SHARE_TYPES = new Set(["share", "reel_share", "video_share", "post_share"]);
+
+function isImagePreviewUrl(url?: string | null): url is string {
+  return (
+    typeof url === "string" &&
+    /^https?:\/\//i.test(url) &&
+    !/\.(m3u8|mp4|m4v|webm|mov|mpd)(\?|#|$)/i.test(url)
+  );
+}
+
+function firstImagePreviewUrl(...urls: Array<string | null | undefined>): string | null {
+  return urls.find(isImagePreviewUrl) ?? null;
+}
+
+function isReelPostKind(kind?: string | null): boolean {
+  return ["reel", "reels", "video", "flick", "flicks"].includes(
+    String(kind || "").toLowerCase(),
+  );
 }
 
 // ── Parse rich share payload from JSON-encoded notification content ──
@@ -1783,6 +1808,7 @@ const Header = ({
     const POST_MEDIA_TYPES = new Set([
       "like", "like_flick", "comment", "reply", "comment_reply", "mention",
       "post_mention", "post_pin", "new_post", "wall_post", "share", "hook_share",
+      "reel_share", "video_share", "post_share",
     ]);
     if (!userId) return;
     const { data, error } = await supabase
@@ -2384,6 +2410,23 @@ const payload = parseNotificationPayload(n.content);
       "report_resolved_cleaned", "report_post_cleaned",
       "post_reported", "post_moderation_safe", "post_moderation_actioned",
     ];
+    // Reel / video shares open the full-screen Reels overlay at that exact reel
+    // (same Facebook-style hand-off the feed uses) instead of the post route.
+    const sharedPostPreview = postId ? postPreviewMap[postId] : undefined;
+    const isReelShare =
+      REEL_SHARE_TYPES.has(n.type) &&
+      Boolean(postId) &&
+      (isReelPostKind(entityType) ||
+        isReelPostKind(sharedPostPreview?.type) ||
+        Boolean(firstNotificationId(payload.reel_id, payload.reelId)));
+    if (isReelShare && postId) {
+      setShowNotif(false);
+      window.dispatchEvent(
+        new CustomEvent("flicks:open-reels", { detail: { postId } }),
+      );
+      return;
+    }
+
     if (postId && postTypes.includes(n.type) && entityType !== "report") {
       setShowNotif(false);
       // Use global navigation context to navigate to the post
@@ -2615,6 +2658,12 @@ const payload = parseNotificationPayload(n.content);
   const unreadCount = notifications.filter((n) => !n.is_read).length;
   const totalBadge = unreadCount + friendRequests.length;
   const hasAnything = notifications.length > 0 || friendRequests.length > 0;
+  // Grouping walks the whole list — keep it out of the render path so unrelated
+  // Header re-renders (badges, audio, realtime) never rebuild it.
+  const groupedNotifications = useMemo(
+    () => groupNotifications(notifications),
+    [notifications],
+  );
 
   const openOwnTimeline = useCallback(() => {
     if (!userId) return;
@@ -2885,14 +2934,14 @@ const payload = parseNotificationPayload(n.content);
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={(e) => { e.stopPropagation(); setShowNotif(false); }}
-              className="fixed inset-0 bg-black/30 backdrop-blur-sm z-[105]"
+              className="fixed inset-0 bg-black/45 z-[105]"
             />
             <motion.div
               initial={{ x: "100%" }}
               animate={{ x: 0 }}
               exit={{ x: "100%" }}
-              transition={{ type: "spring", damping: 28, stiffness: 220 }}
-              className="fixed top-0 right-0 h-full w-full max-w-sm bg-slate-900/90 backdrop-blur-3xl shadow-2xl z-[110] border-l border-white/10 flex flex-col overflow-hidden overflow-x-hidden"
+              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+              className="fixed top-0 right-0 h-full w-full max-w-sm bg-slate-950/95 shadow-2xl z-[110] border-l border-white/10 flex flex-col overflow-hidden overflow-x-hidden transform-gpu"
               style={{ maxWidth: "min(100vw, 384px)" }}
             >
               {/* Header Section */}
@@ -2937,7 +2986,7 @@ const payload = parseNotificationPayload(n.content);
               </div>
 
               {/* Content Section */}
-              <div className="flex-1 overflow-y-auto">
+              <div className="flex-1 overflow-y-auto overscroll-contain">
                 {!hasAnything ? (
                   <div className="h-full flex flex-col items-center justify-center gap-3 text-white/20 py-16">
                     <Bell size={44} strokeWidth={1} />
@@ -2964,7 +3013,7 @@ const payload = parseNotificationPayload(n.content);
                             <div className="flex items-center gap-3 mb-3">
                               <div className="w-14 h-14 rounded-2xl overflow-hidden border-2 border-blue-400/40 shrink-0">
                                 {req.sender?.avatar_url ? (
-                                  <img src={req.sender.avatar_url} className="w-full h-full object-cover" decoding="async" alt="" />
+                                  <img src={req.sender.avatar_url} className="w-full h-full object-cover" loading="lazy" decoding="async" alt="" />
                                 ) : (
                                   <div className="w-full h-full bg-blue-600 flex items-center justify-center text-white font-black text-xl">
                                     {req.sender?.full_name?.[0]?.toUpperCase() || "?"}
@@ -3000,12 +3049,12 @@ const payload = parseNotificationPayload(n.content);
                     {/* ── Notifications List ── */}
                     {notifications.length > 0 && (
                       <div className="p-3 space-y-2">
-                        {groupNotifications(notifications).map((n: Notif & { _group?: Notif[] }) => {
+                        {groupedNotifications.map((n: Notif & { _group?: Notif[] }) => {
                           const meta = NOTIF_META[n.type] || NOTIF_META["new_post"];
                           const action = formatNotifAction(n.type, n.content);
                           const marketplaceOrder = n.type === "marketplace_order"
                             ? parseMarketplaceOrderNotification(n.content) : null;
-                          const richShare = ["share", "circle_share", "hook_share"].includes(n.type)
+                          const richShare = ["share", "circle_share", "hook_share", "reel_share", "video_share", "post_share"].includes(n.type)
                             ? parseRichShare(n.content) : null;
                           const isMarketplaceOrder = n.type === "marketplace_order";
                           const isUnread = !n.is_read || (n._group && n._group.some((g: Notif) => !g.is_read));
@@ -3015,37 +3064,52 @@ const payload = parseNotificationPayload(n.content);
                           const actorAvatar = isMarketplaceOrder ? null : n._group ? n._group[0]?.actor?.avatar_url : n.actor?.avatar_url;
                           const groupExtra = n._group && n._group.length > 1 ? n._group.length - 1 : 0;
 
-                          // Post thumbnail for like/comment/reply/share notifications
+                          // Referenced reel/post — used for the preview and for
+                          // deciding whether a tap should open the Reels viewer.
+                          const entityPreview = n.entity_id ? postPreviewMap[n.entity_id] : undefined;
+                          const shareIsReel =
+                            REEL_SHARE_TYPES.has(n.type) &&
+                            (isReelPostKind(n.entity_type) || isReelPostKind(entityPreview?.type));
+                          // Poster for the share card: notification thumbnail first,
+                          // then the referenced reel's own cover/poster.
+                          const sharePreviewSrc = richShare
+                            ? firstImagePreviewUrl(
+                                richShare.thumbnail_url,
+                                entityPreview?.cover_url,
+                                entityPreview?.image_url,
+                                entityPreview?.media_url,
+                              )
+                            : null;
+                          const shareTitle =
+                            richShare?.share_title ||
+                            (entityPreview?.content || "").trim().slice(0, 70) ||
+                            (shareIsReel ? "Shared reel" : "Shared post");
+                          const shareDescription = richShare?.share_description || "";
+
+                          // Post thumbnail for like/comment/reply notifications
                           const postThumb = (() => {
                             if (richShare || isMarketplaceOrder) return null; // rich cards render their own preview
-                            const pm = postPreviewMap[n.entity_id];
-                            if (!pm) return null;
-                            return pm.media_url || pm.image_url || pm.cover_url || null;
+                            return firstImagePreviewUrl(
+                              entityPreview?.cover_url,
+                              entityPreview?.image_url,
+                              entityPreview?.media_url,
+                            );
                           })();
 
                           return (
-                            <motion.div
+                            <div
                               key={n.id}
-                              initial={{ opacity: 0, y: 8, scale: 0.98 }}
-                              animate={{ opacity: 1, y: 0, scale: 1 }}
-                              exit={{ opacity: 0, scale: 0.95, x: 16 }}
-                              transition={{ type: "spring", damping: 25, stiffness: 200 }}
                               onClick={() => handleNotifClick(n)}
-                              className={`flex items-start gap-3 p-3.5 rounded-2xl cursor-pointer transition-all duration-150 relative overflow-hidden ${isUnread ? "bg-gradient-to-r from-blue-600/8 via-transparent to-transparent border border-blue-500/25" : "bg-white/[0.03] border border-white/5 hover:bg-white/[0.06] hover:border-white/10"}`}
+                              className={`flex items-start gap-3 p-3.5 rounded-2xl cursor-pointer transition-colors duration-150 relative overflow-hidden active:scale-[0.99] ${isUnread ? "bg-gradient-to-r from-blue-600/8 via-transparent to-transparent border border-blue-500/25" : "bg-white/[0.03] border border-white/5 hover:bg-white/[0.06] hover:border-white/10"}`}
                               style={{
                                 ...(isUnread && {
                                   boxShadow: "0 0 24px rgba(59,130,246,0.08), inset 2px 0 0 rgba(59,130,246,0.3)"
                                 })
                               }}
-                              whileTap={{ scale: 0.98 }}
                             >
                               {/* Unread accent bar */}
                               {isUnread && (
-                                <motion.div
-                                  initial={{ height: 0 }}
-                                  animate={{ height: "100%" }}
-                                  className="absolute left-0 top-0 bottom-0 w-1 bg-gradient-to-b from-blue-400 to-blue-600"
-                                />
+                                <div className="absolute left-0 top-0 bottom-0 w-1 bg-gradient-to-b from-blue-400 to-blue-600" />
                               )}
 
                               {/* Actor avatar / type icon */}
@@ -3054,7 +3118,7 @@ const payload = parseNotificationPayload(n.content);
                                   className={`w-11 h-11 rounded-full overflow-hidden flex items-center justify-center border-2 transition-all duration-200 ${actorAvatar ? "border-white/15 shadow-[0_0_0_1px_rgba(255,255,255,0.08)]" : `border-transparent ${meta.color} shadow-[0_0_16px_${meta.color.replace("bg-", "")}40]`}`}
                                 >
                                   {actorAvatar ? (
-                                    <img src={actorAvatar} className="w-full h-full object-cover" decoding="async" alt="" />
+                                    <img src={actorAvatar} className="w-full h-full object-cover" loading="lazy" decoding="async" alt="" />
                                   ) : (
                                     <div className={`w-full h-full flex items-center justify-center rounded-full ${meta.color}`}>
                                       {meta.icon}
@@ -3063,14 +3127,11 @@ const payload = parseNotificationPayload(n.content);
                                 </div>
                                 {/* Type badge chip on avatar */}
                                 {actorAvatar && (
-                                  <motion.div
-                                    initial={{ scale: 0, rotate: -180 }}
-                                    animate={{ scale: 1, rotate: 0 }}
-                                    transition={{ type: "spring", damping: 12, stiffness: 180, delay: 0.1 }}
+                                  <div
                                     className={`absolute -bottom-1 -right-1 w-5 h-5 rounded-full flex items-center justify-center border-2 border-[#0f172a] text-[9px] ${meta.color} shadow-lg`}
                                   >
                                     {meta.icon}
-                                  </motion.div>
+                                  </div>
                                 )}
                               </div>
 
@@ -3092,52 +3153,52 @@ const payload = parseNotificationPayload(n.content);
                                 )}
                                 {/* Comment quote */}
                                 {action.quote && (
-                                  <motion.p
-                                    initial={{ opacity: 0, y: 4 }}
-                                    animate={{ opacity: 1, y: 0 }}
-                                    className="text-[11px] text-white/50 mt-1 italic truncate leading-relaxed"
-                                  >
+                                  <p className="text-[11px] text-white/50 mt-1 italic truncate leading-relaxed">
                                     "{action.quote}"
-                                  </motion.p>
+                                  </p>
                                 )}
-                                {/* Rich share preview */}
+                                {/* Reel / post share preview — poster from the
+                                    referenced reel, placeholder if unavailable */}
                                 {richShare && (
-                                  <motion.div
-                                    initial={{ opacity: 0, y: 8, scale: 0.97 }}
-                                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                                    className="mt-2 flex gap-2 bg-gradient-to-r from-white/[0.04] to-white/[0.02] border border-white/10 rounded-xl p-2.5 overflow-hidden"
-                                  >
-                                    {richShare.thumbnail_url && (
-                                      <img
-                                        src={richShare.thumbnail_url}
-                                        alt=""
-                                        className="w-11 h-11 object-cover shrink-0 rounded-lg border border-white/5"
-                                        onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
-                                        decoding="async"
-                                      />
-                                    )}
-                                    <div className="flex-1 min-w-0 py-0.5">
-                                      <p className="text-[11px] font-bold text-white/95 truncate">{richShare.share_title}</p>
-                                      <p className="text-[10px] text-white/55 line-clamp-1">{richShare.share_description}</p>
+                                  <div className="mt-2 flex items-center gap-2.5 bg-gradient-to-r from-white/[0.05] to-white/[0.02] border border-white/10 rounded-xl p-2 overflow-hidden">
+                                    <div className="relative w-12 h-12 shrink-0 rounded-lg overflow-hidden border border-white/10 bg-gradient-to-br from-indigo-500/35 to-fuchsia-500/20">
+                                      <div className="absolute inset-0 flex items-center justify-center">
+                                        <Video size={16} className="text-white/70" />
+                                      </div>
+                                      {sharePreviewSrc && (
+                                        <img
+                                          src={sharePreviewSrc}
+                                          alt=""
+                                          loading="lazy"
+                                          decoding="async"
+                                          className="absolute inset-0 w-full h-full object-cover"
+                                          onError={(e) => { e.currentTarget.style.display = "none"; }}
+                                        />
+                                      )}
+                                      {shareIsReel && (
+                                        <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-black/35 via-black/10 to-transparent">
+                                          <div className="w-5 h-5 rounded-full bg-white/90 flex items-center justify-center shadow-lg">
+                                            <div className="w-0 h-0 border-t-[5px] border-b-[5px] border-l-[7px] border-transparent border-l-black ml-0.5" />
+                                          </div>
+                                        </div>
+                                      )}
                                     </div>
-                                  </motion.div>
+                                    <div className="flex-1 min-w-0 py-0.5">
+                                      <p className="text-[11px] font-bold text-white/95 truncate">{shareTitle}</p>
+                                      <p className="text-[10px] text-white/55 truncate">
+                                        {shareDescription || (shareIsReel ? "Tap to open this reel" : "Tap to view this post")}
+                                      </p>
+                                    </div>
+                                  </div>
                                 )}
                                 {/* Post caption snippet for regular post notifications (like, comment, reply, etc.) */}
-                                {postThumb && !richShare && !isMarketplaceOrder && postPreviewMap[n.entity_id]?.content && (
-                                  <motion.p
-                                    initial={{ opacity: 0, y: 4 }}
-                                    animate={{ opacity: 1, y: 0 }}
-                                    className="text-[11px] text-white/55 mt-1 line-clamp-2 leading-relaxed"
-                                  >
-                                    {postPreviewMap[n.entity_id].content}
-                                  </motion.p>
+                                {postThumb && !richShare && !isMarketplaceOrder && entityPreview?.content && (
+                                  <p className="text-[11px] text-white/55 mt-1 line-clamp-2 leading-relaxed">
+                                    {entityPreview.content}
+                                  </p>
                                 )}
                                 {isMarketplaceOrder && (
-                                  <motion.div
-                                    initial={{ opacity: 0, y: 8 }}
-                                    animate={{ opacity: 1, y: 0 }}
-                                    className="mt-2 flex gap-2.5 overflow-hidden rounded-xl border border-white/10 bg-gradient-to-r from-white/[0.04] to-white/[0.02] p-2.5"
-                                  >
+                                  <div className="mt-2 flex gap-2.5 overflow-hidden rounded-xl border border-white/10 bg-gradient-to-r from-white/[0.04] to-white/[0.02] p-2.5">
                                     {marketplaceOrder?.thumbnail_url ? (
                                       <img src={marketplaceOrder.thumbnail_url} alt="" className="h-13 w-13 shrink-0 rounded-lg object-cover border border-white/5" decoding="async" />
                                     ) : (
@@ -3156,39 +3217,35 @@ const payload = parseNotificationPayload(n.content);
                                       )}
                                       {marketplaceOrder?.tracking_code && <p className="truncate text-[9px] text-white/40">{marketplaceOrder.tracking_code}</p>}
                                     </div>
-                                  </motion.div>
+                                  </div>
                                 )}
                                 {/* Timestamp + tap-to-view hint */}
                                 <div className="flex items-center gap-1.5 mt-1.5">
                                   <p className="text-[10px] text-white/35 font-medium">{timeAgo(n.created_at)}</p>
-                                  {postThumb && (
-                                    <motion.span
-                                      initial={{ opacity: 0, x: -4 }}
-                                      animate={{ opacity: 1, x: 0 }}
-                                      className="text-[9px] text-blue-400/70 font-semibold flex items-center gap-0.5"
-                                    >
-                                      <span>·</span> Tap to view post
-                                    </motion.span>
+                                  {(postThumb || sharePreviewSrc) && (
+                                    <span className="text-[9px] text-blue-400/70 font-semibold flex items-center gap-0.5">
+                                      <span>·</span>{" "}
+                                      {shareIsReel || isReelPostKind(entityPreview?.type)
+                                        ? "Tap to open reel"
+                                        : "Tap to view post"}
+                                    </span>
                                   )}
                                 </div>
                               </div>
 
                               {/* Post thumbnail — right side */}
                               {postThumb && (
-                                <motion.div
-                                  initial={{ opacity: 0, x: 16, scale: 0.9 }}
-                                  animate={{ opacity: 1, x: 0, scale: 1 }}
-                                  className="shrink-0 w-14 h-14 rounded-xl overflow-hidden border border-white/15 bg-white/5 relative flex-shrink-0 z-10"
-                                >
+                                <div className="shrink-0 w-14 h-14 rounded-xl overflow-hidden border border-white/15 bg-white/5 relative flex-shrink-0 z-10">
                                   <img
                                     src={postThumb}
                                     alt=""
                                     className="w-full h-full object-cover transition-transform duration-300 hover:scale-105"
+                                    loading="lazy"
                                     decoding="async"
                                     onError={(e) => { (e.target as HTMLImageElement).parentElement!.style.display = "none"; }}
                                   />
                                   {/* Video indicator */}
-                                  {(postPreviewMap[n.entity_id]?.type === "video" ||
+                                  {(isReelPostKind(entityPreview?.type) ||
                                     /\.(mp4|webm|mov)/i.test(postThumb)) && (
                                     <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-black/40 via-black/20 to-transparent">
                                       <div className="w-5 h-5 rounded-full bg-white/90 flex items-center justify-center shadow-lg">
@@ -3197,26 +3254,21 @@ const payload = parseNotificationPayload(n.content);
                                     </div>
                                   )}
                                   {/* Photo indicator for images */}
-                                  {postPreviewMap[n.entity_id]?.type === "image" && (
+                                  {entityPreview?.type === "image" && (
                                     <div className="absolute bottom-1.5 right-1.5 w-4.5 h-4.5 rounded-full bg-white/90 flex items-center justify-center shadow-lg">
                                       <Image size={9} className="text-slate-800" strokeWidth={2.5} />
                                     </div>
                                   )}
-                                </motion.div>
+                                </div>
                               )}
 
                               {/* Unread dot */}
                               {isUnread && (
-                                <motion.div
-                                  initial={{ scale: 0, opacity: 0 }}
-                                  animate={{ scale: 1, opacity: 1 }}
-                                  transition={{ type: "spring", damping: 12, stiffness: 180, delay: 0.15 }}
-                                  className="shrink-0 mt-2"
-                                >
+                                <div className="shrink-0 mt-2">
                                   <div className="w-2.5 h-2.5 rounded-full bg-blue-400 shadow-[0_0_8px_rgba(59,130,246,0.6)] animate-pulse" />
-                                </motion.div>
+                                </div>
                               )}
-                            </motion.div>
+                            </div>
                           );
                         })}
                       </div>
