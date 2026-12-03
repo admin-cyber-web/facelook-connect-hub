@@ -2853,8 +2853,8 @@ const payload = parseNotificationPayload(n.content);
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -10, scale: 0.95 }}
             transition={{ type: "spring", damping: 22, stiffness: 260 }}
-            className="fixed right-3 z-[120] w-[calc(100vw-24px)] max-w-[340px] rounded-2xl overflow-hidden shadow-2xl cursor-pointer"
-            style={{ top: "calc(env(safe-area-inset-top, 0px) + 16px)", background: "rgba(12,12,24,0.97)", border: "1px solid rgba(239,68,68,0.4)", backdropFilter: "blur(20px)" }}
+            className="fixed right-3 z-[120] w-[calc(100vw-24px)] max-w-[340px] rounded-2xl overflow-hidden cursor-pointer"
+            style={{ top: "calc(env(safe-area-inset-top, 0px) + 16px)", background: "#FFFFFF", border: "1px solid #E6DEC8", boxShadow: "0 14px 40px rgba(74,52,32,0.18)", backdropFilter: "blur(20px)" }}
             onClick={() => {
               setShowNotif(true);
               setHasNewNotif(false);
@@ -2864,23 +2864,23 @@ const payload = parseNotificationPayload(n.content);
             }}
           >
             {/* Red accent bar at top */}
-            <div className="h-0.5 w-full" style={{ background: "linear-gradient(90deg, #ef4444, #f97316, #ef4444)" }} />
+            <div className="h-0.5 w-full" style={{ background: "linear-gradient(90deg, #8B1E1E, #B4322A, #8B1E1E)" }} />
             <div className="flex items-center gap-3 px-4 py-3">
               {/* Notification icon chip */}
-              <div className="shrink-0 w-9 h-9 rounded-xl bg-red-500/20 border border-red-500/30 flex items-center justify-center">
+              <div className="shrink-0 w-9 h-9 rounded-xl flex items-center justify-center" style={{ background: "#FBE9E6", border: "1px solid #E8CFC7" }}>
                 {(() => {
                   const meta = NOTIF_META[newNotifPreview.type];
                   return meta
-                    ? <span className={`text-base ${meta.color.split(" ")[1]}`}>{meta.icon}</span>
-                    : <Bell size={16} className="text-red-400" />;
+                    ? <span className="text-base text-[#8B1E1E]">{meta.icon}</span>
+                    : <Bell size={16} className="text-[#8B1E1E]" />;
                 })()}
               </div>
               {/* Text content */}
               <div className="flex-1 min-w-0">
-                <p className="text-[11px] font-black text-red-400 uppercase tracking-widest mb-0.5">
+                <p className="text-[11px] font-black text-[#8B1E1E] uppercase tracking-widest mb-0.5">
                   New notification
                 </p>
-                <p className="text-white text-[13px] font-semibold leading-snug line-clamp-2">
+                <p className="text-[#3A2C22] text-[13px] font-semibold leading-snug line-clamp-2">
                   {(() => {
                     const actorName = newNotifPreview.actor?.full_name;
                     const action = formatNotifAction(newNotifPreview.type, newNotifPreview.content);
@@ -2896,7 +2896,7 @@ const payload = parseNotificationPayload(n.content);
                   setNewNotifPreview(null);
                   if (newNotifTimerRef.current) clearTimeout(newNotifTimerRef.current);
                 }}
-                className="shrink-0 p-1.5 rounded-full text-white/30 hover:text-white/70 hover:bg-white/10 transition-all"
+                className="shrink-0 p-1.5 rounded-full text-[#A08D78] hover:text-[#8B1E1E] hover:bg-[#F1E7D7] transition-all"
               >
                 <X size={14} />
               </button>
@@ -2907,7 +2907,7 @@ const payload = parseNotificationPayload(n.content);
               animate={{ scaleX: 0 }}
               transition={{ duration: 4.5, ease: "linear" }}
               className="h-0.5 origin-left"
-              style={{ background: "linear-gradient(90deg, #ef4444, #f97316)" }}
+              style={{ background: "linear-gradient(90deg, #8B1E1E, #B4322A)" }}
             />
           </motion.div>
         )}
@@ -2934,35 +2934,42 @@ const payload = parseNotificationPayload(n.content);
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={(e) => { e.stopPropagation(); setShowNotif(false); }}
-              className="fixed inset-0 bg-black/45 z-[105]"
+              className="fixed inset-0 z-[105]"
+              style={{ background: "rgba(42, 27, 18, 0.45)" }}
             />
             <motion.div
               initial={{ x: "100%" }}
               animate={{ x: 0 }}
               exit={{ x: "100%" }}
               transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-              className="fixed top-0 right-0 h-full w-full max-w-sm bg-slate-950/95 shadow-2xl z-[110] border-l border-white/10 flex flex-col overflow-hidden overflow-x-hidden transform-gpu"
-              style={{ maxWidth: "min(100vw, 384px)" }}
+              className="fixed top-0 right-0 h-full w-full max-w-sm z-[110] flex flex-col overflow-hidden overflow-x-hidden transform-gpu"
+              style={{
+                maxWidth: "min(100vw, 384px)",
+                background: "#FAF6EE",
+                borderLeft: "1px solid #E6DEC8",
+                boxShadow: "-18px 0 48px rgba(74, 52, 32, 0.18)",
+              }}
             >
               {/* Header Section */}
               <div
-                className="px-4 pb-3 flex items-center justify-between border-b border-white/10 shrink-0 relative overflow-hidden"
+                className="px-4 pb-3 flex items-center justify-between shrink-0 relative overflow-hidden"
                 style={{
                   paddingTop: "calc(env(safe-area-inset-top, 0px) + 12px)",
-                  background: "linear-gradient(135deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.02) 100%)"
+                  background: "linear-gradient(135deg, #FFFDF8 0%, #F7F1E5 100%)",
+                  borderBottom: "1px solid #E6DEC8",
                 }}
               >
-                {/* Subtle glow background */}
-                <div className="absolute inset-0 bg-gradient-to-r from-blue-500/5 via-transparent to-purple-500/5 pointer-events-none" />
+                {/* Soft warm wash behind the title */}
+                <div className="absolute inset-0 pointer-events-none" style={{ background: "linear-gradient(90deg, rgba(139,30,30,0.05), transparent 45%, rgba(16,185,129,0.05))" }} />
                 <div className="relative flex items-center gap-2">
-                  <div className="w-7 h-7 rounded-xl flex items-center justify-center bg-gradient-to-br from-blue-500/30 to-purple-500/30 border border-white/10 shadow-[0_0_16px_rgba(124,58,237,0.2)]">
-                    <Bell size={15} className="text-white" />
+                  <div className="w-7 h-7 rounded-xl flex items-center justify-center" style={{ background: "#FBE9E6", border: "1px solid #E8CFC7" }}>
+                    <Bell size={15} className="text-[#8B1E1E]" />
                   </div>
                   <div>
-                    <h2 className="font-black text-white tracking-wide text-[13px]">
+                    <h2 className="font-black tracking-wide text-[13px]" style={{ color: "#8B1E1E" }}>
                       Notifications
                     </h2>
-                    <p className="text-[10px] text-white/35 font-medium">{notifications.length} notification{notifications.length !== 1 ? "s" : ""}</p>
+                    <p className="text-[10px] font-medium" style={{ color: "#8A7763" }}>{notifications.length} notification{notifications.length !== 1 ? "s" : ""}</p>
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5">
@@ -2970,7 +2977,8 @@ const payload = parseNotificationPayload(n.content);
                     <motion.button
                       onClick={markAllRead}
                       whileTap={{ scale: 0.95 }}
-                      className="text-[10px] font-black text-blue-400 hover:text-blue-300 transition-all px-2.5 py-1 rounded-xl bg-blue-400/10 hover:bg-blue-400/20 border border-blue-400/20"
+                      className="text-[10px] font-black transition-all px-2.5 py-1 rounded-xl hover:brightness-[0.98]"
+                      style={{ color: "#8B1E1E", background: "#F6E8E4", border: "1px solid #E6CFC7" }}
                     >
                       Mark all read
                     </motion.button>
@@ -2978,7 +2986,7 @@ const payload = parseNotificationPayload(n.content);
                   <motion.button
                     onClick={() => setShowNotif(false)}
                     whileTap={{ scale: 0.9, rotate: -12 }}
-                    className="p-2 hover:bg-white/10 rounded-xl text-white/40 hover:text-white transition-all"
+                    className="p-2 rounded-xl text-[#9C8B78] hover:text-[#8B1E1E] hover:bg-[#F1E7D7] transition-all"
                   >
                     <X size={18} />
                   </motion.button>
@@ -2988,7 +2996,7 @@ const payload = parseNotificationPayload(n.content);
               {/* Content Section */}
               <div className="flex-1 overflow-y-auto overscroll-contain">
                 {!hasAnything ? (
-                  <div className="h-full flex flex-col items-center justify-center gap-3 text-white/20 py-16">
+                  <div className="h-full flex flex-col items-center justify-center gap-3 py-16" style={{ color: "#B6A48F" }}>
                     <Bell size={44} strokeWidth={1} />
                     <p className="text-[11px] font-black uppercase tracking-widest">
                       No notifications yet
@@ -2999,7 +3007,7 @@ const payload = parseNotificationPayload(n.content);
                     {/* ── Friend Request Cards (large, prominent) ── */}
                     {friendRequests.length > 0 && (
                       <div className="px-3 pt-3 space-y-3">
-                        <p className="text-[10px] font-black uppercase tracking-widest text-white/40 px-1">
+                        <p className="text-[10px] font-black uppercase tracking-widest px-1" style={{ color: "#8A7763" }}>
                           Friend Requests ({friendRequests.length})
                         </p>
                         {friendRequests.map((req: Notif) => (
@@ -3007,36 +3015,38 @@ const payload = parseNotificationPayload(n.content);
                             key={req.id}
                             initial={{ opacity: 0, y: 8 }}
                             animate={{ opacity: 1, y: 0 }}
-                            className="rounded-2xl p-4 border border-blue-500/25"
-                            style={{ background: "linear-gradient(135deg,rgba(37,99,235,0.18),rgba(124,58,237,0.12))" }}
+                            className="rounded-2xl p-4"
+                            style={{ background: "#FFFFFF", border: "1px solid #E6DEC8", boxShadow: "0 2px 10px rgba(74,52,32,0.06)" }}
                           >
                             <div className="flex items-center gap-3 mb-3">
-                              <div className="w-14 h-14 rounded-2xl overflow-hidden border-2 border-blue-400/40 shrink-0">
+                              <div className="w-14 h-14 rounded-2xl overflow-hidden border-2 shrink-0" style={{ borderColor: "#E6DEC8" }}>
                                 {req.sender?.avatar_url ? (
                                   <img src={req.sender.avatar_url} className="w-full h-full object-cover" loading="lazy" decoding="async" alt="" />
                                 ) : (
-                                  <div className="w-full h-full bg-blue-600 flex items-center justify-center text-white font-black text-xl">
+                                  <div className="w-full h-full flex items-center justify-center text-white font-black text-xl" style={{ background: "#8B1E1E" }}>
                                     {req.sender?.full_name?.[0]?.toUpperCase() || "?"}
                                   </div>
                                 )}
                               </div>
                               <div className="flex-1 min-w-0">
-                                <p className="font-black text-white text-[15px] truncate">{req.sender?.full_name || "Unknown"}</p>
-                                <p className="text-blue-300/70 text-[12px] mt-0.5">wants to be your friend</p>
+                                <p className="font-black text-[15px] truncate" style={{ color: "#8B1E1E" }}>{req.sender?.full_name || "Unknown"}</p>
+                                <p className="text-[12px] mt-0.5" style={{ color: "#7A6A58" }}>wants to be your friend</p>
                               </div>
                             </div>
                             <div className="flex gap-2">
                               <button
                                 onClick={() => acceptRequest(req.id, req.sender_id)}
                                 disabled={actionLoading === req.id + "_accept"}
-                                className="flex-1 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-black text-[13px] active:scale-95 transition-all disabled:opacity-60"
+                                className="flex-1 py-2.5 rounded-xl text-white font-black text-[13px] active:scale-95 transition-all disabled:opacity-60"
+                                style={{ background: "#8B1E1E" }}
                               >
                                 {actionLoading === req.id + "_accept" ? "..." : "✓ Accept"}
                               </button>
                               <button
                                 onClick={() => rejectRequest(req.id)}
                                 disabled={actionLoading === req.id + "_reject"}
-                                className="flex-1 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white font-black text-[13px] active:scale-95 transition-all disabled:opacity-60"
+                                className="flex-1 py-2.5 rounded-xl font-black text-[13px] active:scale-95 transition-all disabled:opacity-60"
+                                style={{ background: "#F4ECDD", color: "#5C4A3A", border: "1px solid #E6DEC8" }}
                               >
                                 {actionLoading === req.id + "_reject" ? "..." : "✕ Decline"}
                               </button>
@@ -3071,15 +3081,18 @@ const payload = parseNotificationPayload(n.content);
                             REEL_SHARE_TYPES.has(n.type) &&
                             (isReelPostKind(n.entity_type) || isReelPostKind(entityPreview?.type));
                           // Poster for the share card: notification thumbnail first,
-                          // then the referenced reel's own cover/poster.
-                          const sharePreviewSrc = richShare
-                            ? firstImagePreviewUrl(
-                                richShare.thumbnail_url,
-                                entityPreview?.cover_url,
-                                entityPreview?.image_url,
-                                entityPreview?.media_url,
-                              )
-                            : null;
+                          // then the referenced reel's own cover/poster. Only real
+                          // images qualify, so a stream URL can never break the tile.
+                          const sharePreviewSrc = firstImagePreviewUrl(
+                            richShare?.thumbnail_url,
+                            entityPreview?.cover_url,
+                            entityPreview?.image_url,
+                            entityPreview?.media_url,
+                          );
+                          // Legacy share rows store plain text with no JSON payload;
+                          // still show the poster card for a shared reel so the row
+                          // never collapses to a bare line of text.
+                          const showShareCard = Boolean(richShare) || shareIsReel;
                           const shareTitle =
                             richShare?.share_title ||
                             (entityPreview?.content || "").trim().slice(0, 70) ||
@@ -3088,7 +3101,7 @@ const payload = parseNotificationPayload(n.content);
 
                           // Post thumbnail for like/comment/reply notifications
                           const postThumb = (() => {
-                            if (richShare || isMarketplaceOrder) return null; // rich cards render their own preview
+                            if (richShare || isMarketplaceOrder || showShareCard) return null; // share cards render their own preview
                             return firstImagePreviewUrl(
                               entityPreview?.cover_url,
                               entityPreview?.image_url,
@@ -3100,27 +3113,34 @@ const payload = parseNotificationPayload(n.content);
                             <div
                               key={n.id}
                               onClick={() => handleNotifClick(n)}
-                              className={`flex items-start gap-3 p-3.5 rounded-2xl cursor-pointer transition-colors duration-150 relative overflow-hidden active:scale-[0.99] ${isUnread ? "bg-gradient-to-r from-blue-600/8 via-transparent to-transparent border border-blue-500/25" : "bg-white/[0.03] border border-white/5 hover:bg-white/[0.06] hover:border-white/10"}`}
+                              className={`flex items-start gap-3 p-3.5 rounded-2xl cursor-pointer transition-colors duration-150 relative overflow-hidden active:scale-[0.99] border ${isUnread ? "border-[#CFE9DC]" : "border-[#E6DEC8] hover:border-[#D8CBB0]"}`}
                               style={{
-                                ...(isUnread && {
-                                  boxShadow: "0 0 24px rgba(59,130,246,0.08), inset 2px 0 0 rgba(59,130,246,0.3)"
-                                })
+                                background: isUnread ? "#FFFDF7" : "#FFFFFF",
+                                boxShadow: isUnread
+                                  ? "0 2px 14px rgba(139,30,30,0.06), inset 3px 0 0 #10B981"
+                                  : "0 1px 6px rgba(74,52,32,0.05)",
                               }}
                             >
                               {/* Unread accent bar */}
                               {isUnread && (
-                                <div className="absolute left-0 top-0 bottom-0 w-1 bg-gradient-to-b from-blue-400 to-blue-600" />
+                                <div className="absolute left-0 top-0 bottom-0 w-1" style={{ background: "linear-gradient(180deg, #10B981, #059669)" }} />
                               )}
 
                               {/* Actor avatar / type icon */}
                               <div className="relative shrink-0 z-10">
                                 <div
-                                  className={`w-11 h-11 rounded-full overflow-hidden flex items-center justify-center border-2 transition-all duration-200 ${actorAvatar ? "border-white/15 shadow-[0_0_0_1px_rgba(255,255,255,0.08)]" : `border-transparent ${meta.color} shadow-[0_0_16px_${meta.color.replace("bg-", "")}40]`}`}
+                                  className="w-11 h-11 rounded-full overflow-hidden flex items-center justify-center border-2 transition-all duration-200"
+                                  style={{
+                                    borderColor: "#EDE3D0",
+                                    background: actorAvatar ? "#F4ECDD" : "#FBE9E6",
+                                    color: "#8B1E1E",
+                                    boxShadow: "0 1px 3px rgba(74,52,32,0.10)",
+                                  }}
                                 >
                                   {actorAvatar ? (
                                     <img src={actorAvatar} className="w-full h-full object-cover" loading="lazy" decoding="async" alt="" />
                                   ) : (
-                                    <div className={`w-full h-full flex items-center justify-center rounded-full ${meta.color}`}>
+                                    <div className="w-full h-full flex items-center justify-center rounded-full">
                                       {meta.icon}
                                     </div>
                                   )}
@@ -3128,7 +3148,8 @@ const payload = parseNotificationPayload(n.content);
                                 {/* Type badge chip on avatar */}
                                 {actorAvatar && (
                                   <div
-                                    className={`absolute -bottom-1 -right-1 w-5 h-5 rounded-full flex items-center justify-center border-2 border-[#0f172a] text-[9px] ${meta.color} shadow-lg`}
+                                    className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full flex items-center justify-center border-2 border-white text-[9px] text-white shadow-sm"
+                                    style={{ background: "#8B1E1E" }}
                                   >
                                     {meta.icon}
                                   </div>
@@ -3138,32 +3159,32 @@ const payload = parseNotificationPayload(n.content);
                               <div className="flex-1 min-w-0 z-10">
                                 {/* Actor name + action */}
                                 {isMarketplaceOrder ? (
-                                  <p className="text-[13px] leading-snug text-white/95">
-                                    <span className="font-black text-white">{actorName}</span>
-                                    <span className="text-white/65"> · {marketplaceOrder?.event === "location" ? "shipment location updated" : marketplaceOrder?.event === "created" ? "new order received" : "status updated"}</span>
+                                  <p className="text-[13px] leading-snug" style={{ color: "#3A2C22" }}>
+                                    <span className="font-black" style={{ color: "#8B1E1E" }}>{actorName}</span>
+                                    <span style={{ color: "#7A6A58" }}> · {marketplaceOrder?.event === "location" ? "shipment location updated" : marketplaceOrder?.event === "created" ? "new order received" : "status updated"}</span>
                                   </p>
                                 ) : (
-                                  <p className="text-[13px] leading-snug text-white/95">
-                                    <span className="font-black text-white">{actorName}</span>
+                                  <p className="text-[13px] leading-snug" style={{ color: "#3A2C22" }}>
+                                    <span className="font-black" style={{ color: "#8B1E1E" }}>{actorName}</span>
                                     {groupExtra > 0 && (
-                                      <span className="text-white/45"> and {groupExtra} other{groupExtra > 1 ? "s" : ""}</span>
+                                      <span style={{ color: "#8A7763" }}> and {groupExtra} other{groupExtra > 1 ? "s" : ""}</span>
                                     )}
-                                    {" "}<span className="text-white/70 font-medium">{action.text}</span>
+                                    {" "}<span className="font-medium" style={{ color: "#4B3A2C" }}>{action.text}</span>
                                   </p>
                                 )}
                                 {/* Comment quote */}
                                 {action.quote && (
-                                  <p className="text-[11px] text-white/50 mt-1 italic truncate leading-relaxed">
+                                  <p className="text-[11px] mt-1 italic truncate leading-relaxed" style={{ color: "#7A6A58" }}>
                                     "{action.quote}"
                                   </p>
                                 )}
                                 {/* Reel / post share preview — poster from the
                                     referenced reel, placeholder if unavailable */}
-                                {richShare && (
-                                  <div className="mt-2 flex items-center gap-2.5 bg-gradient-to-r from-white/[0.05] to-white/[0.02] border border-white/10 rounded-xl p-2 overflow-hidden">
-                                    <div className="relative w-12 h-12 shrink-0 rounded-lg overflow-hidden border border-white/10 bg-gradient-to-br from-indigo-500/35 to-fuchsia-500/20">
+                                {showShareCard && (
+                                  <div className="mt-2 flex items-center gap-2.5 rounded-xl p-2 overflow-hidden" style={{ background: "#FAF6EE", border: "1px solid #E6DEC8" }}>
+                                    <div className="relative w-12 h-12 shrink-0 rounded-lg overflow-hidden" style={{ border: "1px solid #E6DEC8", background: "linear-gradient(135deg, rgba(139,30,30,0.22), rgba(180,50,42,0.12))" }}>
                                       <div className="absolute inset-0 flex items-center justify-center">
-                                        <Video size={16} className="text-white/70" />
+                                        <Video size={16} style={{ color: "#8B1E1E", opacity: 0.7 }} />
                                       </div>
                                       {sharePreviewSrc && (
                                         <img
@@ -3176,16 +3197,16 @@ const payload = parseNotificationPayload(n.content);
                                         />
                                       )}
                                       {shareIsReel && (
-                                        <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-black/35 via-black/10 to-transparent">
-                                          <div className="w-5 h-5 rounded-full bg-white/90 flex items-center justify-center shadow-lg">
-                                            <div className="w-0 h-0 border-t-[5px] border-b-[5px] border-l-[7px] border-transparent border-l-black ml-0.5" />
+                                        <div className="absolute inset-0 flex items-center justify-center" style={{ background: "linear-gradient(135deg, rgba(58,44,34,0.35), rgba(58,44,34,0.08))" }}>
+                                          <div className="w-5 h-5 rounded-full flex items-center justify-center shadow" style={{ background: "#8B1E1E" }}>
+                                            <div className="w-0 h-0 border-t-[5px] border-b-[5px] border-l-[7px] border-transparent border-l-white ml-0.5" />
                                           </div>
                                         </div>
                                       )}
                                     </div>
                                     <div className="flex-1 min-w-0 py-0.5">
-                                      <p className="text-[11px] font-bold text-white/95 truncate">{shareTitle}</p>
-                                      <p className="text-[10px] text-white/55 truncate">
+                                      <p className="text-[11px] font-bold truncate" style={{ color: "#3A2C22" }}>{shareTitle}</p>
+                                      <p className="text-[10px] truncate" style={{ color: "#8A7763" }}>
                                         {shareDescription || (shareIsReel ? "Tap to open this reel" : "Tap to view this post")}
                                       </p>
                                     </div>
@@ -3193,37 +3214,37 @@ const payload = parseNotificationPayload(n.content);
                                 )}
                                 {/* Post caption snippet for regular post notifications (like, comment, reply, etc.) */}
                                 {postThumb && !richShare && !isMarketplaceOrder && entityPreview?.content && (
-                                  <p className="text-[11px] text-white/55 mt-1 line-clamp-2 leading-relaxed">
+                                  <p className="text-[11px] mt-1 line-clamp-2 leading-relaxed" style={{ color: "#7A6A58" }}>
                                     {entityPreview.content}
                                   </p>
                                 )}
                                 {isMarketplaceOrder && (
-                                  <div className="mt-2 flex gap-2.5 overflow-hidden rounded-xl border border-white/10 bg-gradient-to-r from-white/[0.04] to-white/[0.02] p-2.5">
+                                  <div className="mt-2 flex gap-2.5 overflow-hidden rounded-xl p-2.5" style={{ background: "#FAF6EE", border: "1px solid #E6DEC8" }}>
                                     {marketplaceOrder?.thumbnail_url ? (
-                                      <img src={marketplaceOrder.thumbnail_url} alt="" className="h-13 w-13 shrink-0 rounded-lg object-cover border border-white/5" decoding="async" />
+                                      <img src={marketplaceOrder.thumbnail_url} alt="" className="h-13 w-13 shrink-0 rounded-lg object-cover" style={{ border: "1px solid #E6DEC8" }} decoding="async" />
                                     ) : (
-                                      <div className="grid h-13 w-13 shrink-0 place-items-center rounded-lg bg-blue-500/20 text-blue-300 border border-blue-500/20"><Package size={18} /></div>
+                                      <div className="grid h-13 w-13 shrink-0 place-items-center rounded-lg" style={{ background: "#FBE9E6", color: "#8B1E1E", border: "1px solid #E8CFC7" }}><Package size={18} /></div>
                                     )}
                                     <div className="min-w-0 flex-1 py-0.5">
-                                      <p className="truncate text-[11px] font-bold text-white/95">{marketplaceOrder?.item_title || "Marketplace order"}</p>
+                                      <p className="truncate text-[11px] font-bold" style={{ color: "#3A2C22" }}>{marketplaceOrder?.item_title || "Marketplace order"}</p>
                                       {(marketplaceOrder?.item_price ?? n.order_item_price) != null && (
-                                        <p className="mt-0.5 truncate text-[10px] font-extrabold text-emerald-300">
+                                        <p className="mt-0.5 truncate text-[10px] font-extrabold" style={{ color: "#0F9D6A" }}>
                                           {formatRupeePrice(marketplaceOrder?.item_price ?? n.order_item_price)}
                                         </p>
                                       )}
-                                      <p className="mt-0.5 truncate text-[10px] font-semibold text-blue-300">Status: {marketplaceOrder?.status || "Updated"}</p>
+                                      <p className="mt-0.5 truncate text-[10px] font-semibold" style={{ color: "#8B1E1E" }}>Status: {marketplaceOrder?.status || "Updated"}</p>
                                       {marketplaceOrder?.event === "location" && marketplaceOrder.current_location && (
-                                        <p className="truncate text-[10px] text-white/55">Current location: {marketplaceOrder.current_location}</p>
+                                        <p className="truncate text-[10px]" style={{ color: "#7A6A58" }}>Current location: {marketplaceOrder.current_location}</p>
                                       )}
-                                      {marketplaceOrder?.tracking_code && <p className="truncate text-[9px] text-white/40">{marketplaceOrder.tracking_code}</p>}
+                                      {marketplaceOrder?.tracking_code && <p className="truncate text-[9px]" style={{ color: "#9C8B78" }}>{marketplaceOrder.tracking_code}</p>}
                                     </div>
                                   </div>
                                 )}
                                 {/* Timestamp + tap-to-view hint */}
                                 <div className="flex items-center gap-1.5 mt-1.5">
-                                  <p className="text-[10px] text-white/35 font-medium">{timeAgo(n.created_at)}</p>
+                                  <p className="text-[10px] font-medium" style={{ color: "#9C8B78" }}>{timeAgo(n.created_at)}</p>
                                   {(postThumb || sharePreviewSrc) && (
-                                    <span className="text-[9px] text-blue-400/70 font-semibold flex items-center gap-0.5">
+                                    <span className="text-[9px] font-semibold flex items-center gap-0.5" style={{ color: "#8B1E1E", opacity: 0.85 }}>
                                       <span>·</span>{" "}
                                       {shareIsReel || isReelPostKind(entityPreview?.type)
                                         ? "Tap to open reel"
@@ -3235,7 +3256,7 @@ const payload = parseNotificationPayload(n.content);
 
                               {/* Post thumbnail — right side */}
                               {postThumb && (
-                                <div className="shrink-0 w-14 h-14 rounded-xl overflow-hidden border border-white/15 bg-white/5 relative flex-shrink-0 z-10">
+                                <div className="shrink-0 w-14 h-14 rounded-xl overflow-hidden relative flex-shrink-0 z-10" style={{ border: "1px solid #E6DEC8", background: "#F4ECDD" }}>
                                   <img
                                     src={postThumb}
                                     alt=""
@@ -3265,7 +3286,7 @@ const payload = parseNotificationPayload(n.content);
                               {/* Unread dot */}
                               {isUnread && (
                                 <div className="shrink-0 mt-2">
-                                  <div className="w-2.5 h-2.5 rounded-full bg-blue-400 shadow-[0_0_8px_rgba(59,130,246,0.6)] animate-pulse" />
+                                  <div className="w-2.5 h-2.5 rounded-full animate-pulse" style={{ background: "#10B981", boxShadow: "0 0 8px rgba(16,185,129,0.55)" }} />
                                 </div>
                               )}
                             </div>
