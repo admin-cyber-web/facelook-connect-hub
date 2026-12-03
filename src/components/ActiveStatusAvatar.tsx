@@ -20,7 +20,13 @@ export default function ActiveStatusAvatar({
   return (
     <span
       className={`active-status-avatar ${className}`}
-      style={{ width: size, height: size }}
+      style={{
+        width: size,
+        height: size,
+        minWidth: size,
+        minHeight: size,
+        aspectRatio: "1 / 1",
+      }}
       title={online ? `${name || "User"} is live` : undefined}
     >
       <span className={`active-status-avatar__ring${online ? " is-live" : ""}`}>

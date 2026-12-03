@@ -1080,6 +1080,8 @@ html[data-app-hidden="true"] *::after {
   position: relative;
   display: inline-flex;
   flex: 0 0 auto;
+  aspect-ratio: 1 / 1;
+  overflow: visible;
   vertical-align: middle;
 }
 .active-status-avatar__ring {
@@ -1101,6 +1103,7 @@ html[data-app-hidden="true"] *::after {
 .active-status-avatar__image,
 .active-status-avatar__fallback {
   display: flex;
+  flex: 0 0 auto;
   width: 100%;
   height: 100%;
   align-items: center;

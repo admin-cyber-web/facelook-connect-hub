@@ -285,10 +285,13 @@ function SwipeableConversationRow({
     }
   };
 
+  /* shrink-0 on the row matters: it has overflow-hidden, so as a flex item its
+     automatic minimum height is 0. Without it a tall chat list squeezes the
+     rows and the clipped row height slices every avatar into an arch. */
   return (
     <div
       ref={rootRef}
-      className={`relative ${overflowVisible ? "" : "overflow-hidden"}`}
+      className={`relative shrink-0 ${overflowVisible ? "" : "overflow-hidden"}`}
       style={{ touchAction: "pan-y" }}
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
@@ -302,8 +305,13 @@ function SwipeableConversationRow({
     >
       <div
         ref={trayRef}
-        className="absolute inset-y-0 right-0 flex items-stretch gap-1 p-1 bg-black/25"
-        style={{ width: trayWidth }}
+        className="absolute inset-y-0 right-0 flex items-stretch gap-1 overflow-hidden p-1 transition-opacity duration-150"
+        style={{
+          width: trayWidth,
+          // Fully hidden while the row sits closed so no tile edge bleeds out.
+          opacity: offset < -1 || dragging ? 1 : 0,
+          pointerEvents: offset < -1 || dragging ? "auto" : "none",
+        }}
       >
         {actions.map((action) => (
           <button
@@ -316,7 +324,7 @@ function SwipeableConversationRow({
               onOpenChange(null);
               action.onClick();
             }}
-            className={`relative flex min-w-0 flex-1 flex-col items-center justify-center gap-1 overflow-hidden rounded-xl px-0.5 text-center text-[9px] font-bold leading-tight text-white shadow-[0_1px_2px_rgba(0,0,0,0.25)] transition-transform duration-150 active:scale-[0.93] ${action.accent}`}
+            className={`relative flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 overflow-hidden rounded-xl px-0.5 text-center text-[9.5px] font-bold leading-[1.1] text-white shadow-[0_1px_3px_rgba(0,0,0,0.35)] ring-1 ring-white/20 transition-transform duration-150 active:scale-[0.93] ${action.accent}`}
           >
             <span
               aria-hidden="true"
@@ -5486,14 +5494,16 @@ useEffect(() => {
                             <motion.div
                               initial={{ opacity: 0, x: -8 }}
                               animate={{ opacity: 1, x: 0 }}
-                              className={`flex items-center gap-3 px-4 py-3 ${T.rowHover} transition-colors cursor-pointer relative ${panelBg}`}
+                              className={`relative flex min-h-[68px] items-center gap-3 px-4 py-2.5 ${T.rowHover} transition-colors cursor-pointer ${panelBg}`}
                               onClick={() => handleSelectContact(c)}
                             >
-                              <Avatar
-                                url={c.avatar_url}
-                                name={c.full_name}
-                                online={onlineUsers.has(c.id)}
-                              />
+                              <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-visible">
+                                <Avatar
+                                  url={c.avatar_url}
+                                  name={c.full_name}
+                                  online={onlineUsers.has(c.id)}
+                                />
+                              </div>
                               <div className="flex-1 min-w-0">
                                 <div className="flex items-baseline gap-2">
                                   <p
@@ -5511,7 +5521,7 @@ useEffect(() => {
                                     </p>
                                   ) : null}
                                 </div>
-                                <div className="mt-1 flex items-center gap-1.5">
+                                <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
                                   {mutedChats.has(c.id) && (
                                     <VolumeX
                                       size={11}
