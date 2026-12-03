@@ -152,7 +152,6 @@ function SwipeableConversationRow({
   onOpenChange,
   actions,
   rowClassName = "",
-  overflowVisible = false,
   children,
 }: {
   rowKey: string;
@@ -160,7 +159,6 @@ function SwipeableConversationRow({
   onOpenChange: (key: string | null) => void;
   actions: SwipeAction[];
   rowClassName?: string;
-  overflowVisible?: boolean;
   children: React.ReactNode;
 }) {
   const trayWidth = actions.length * SWIPE_ACTION_WIDTH;
@@ -298,7 +296,7 @@ function SwipeableConversationRow({
   return (
     <div
       ref={rootRef}
-      className={`relative shrink-0 ${overflowVisible ? "" : "overflow-hidden"}`}
+      className="relative shrink-0 overflow-hidden"
       style={{ touchAction: "pan-y" }}
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
@@ -464,7 +462,16 @@ function AnchoredMenu({
         visibility: pos ? "visible" : "hidden",
         zIndex: 2147483000,
       }}
-      className={`max-h-[min(72dvh,440px)] overflow-y-auto overscroll-contain rounded-2xl border py-1 shadow-2xl ring-1 ring-black/5 ${panelClassName}`}
+      data-floating-menu="true"
+      /* Rows start swipe gestures on touch/mouse-down and a document-level
+         outside-press handler closes popovers, so a press that starts on a menu
+         item must never escape this panel: swallow the non-click gestures here
+         and keep the click from bubbling to the row underneath. */
+      onPointerDownCapture={(e) => e.stopPropagation()}
+      onMouseDownCapture={(e) => e.stopPropagation()}
+      onTouchStartCapture={(e) => e.stopPropagation()}
+      onTouchEndCapture={(e) => e.stopPropagation()}
+      className={`pointer-events-auto touch-manipulation max-h-[min(72dvh,440px)] overflow-y-auto overscroll-contain rounded-2xl border py-1 shadow-2xl ring-1 ring-black/5 ${panelClassName}`}
       onClick={(e) => e.stopPropagation()}
     >
       {children}
@@ -1452,6 +1459,10 @@ const ChatSystem: React.FC<ChatSystemProps> = ({
   const [showChatSearch, setShowChatSearch] = useState(false);
   const [msgMenuId, setMsgMenuId] = useState<string | null>(null);
   const [msgMenuAnchor, setMsgMenuAnchor] = useState<MenuAnchor | null>(null);
+  const closeRowMenu = () => {
+    setMsgMenuId(null);
+    setMsgMenuAnchor(null);
+  };
   const [replyTo, setReplyTo] = useState<Message | null>(null);
   const [showSongLibrary, setShowSongLibrary] = useState(false);
   const [songLibrary] = useState<ChatMusicTrack[]>(() => {
@@ -4362,6 +4373,11 @@ useEffect(() => {
   const visibleContacts = contacts.filter(
     (c) => !archivedChats.has(c.id) && !isConversationDeleted(c),
   );
+  // The row menu is rendered once, outside the swipe rows, so its taps never
+  // travel through a row's touch/click handlers.
+  const chatMenuContact = msgMenuId
+    ? contacts.find((c) => `contact-${c.id}` === msgMenuId) ?? null
+    : null;
   const archivedContactsList = contacts.filter((c) => archivedChats.has(c.id));
   const filteredMessages = chatSearch.trim()
     ? messages.filter((m) =>
@@ -5571,7 +5587,6 @@ useEffect(() => {
                               openKey={openSwipeId}
                               onOpenChange={setOpenSwipeId}
                               rowClassName={panelBg}
-                              overflowVisible={msgMenuId === `contact-${c.id}`}
                               actions={[
                                 {
                                   key: "unread",
@@ -5705,108 +5720,108 @@ useEffect(() => {
                               >
                                 <MoreVertical size={14} />
                               </button>
-                              {msgMenuId === `contact-${c.id}` && msgMenuAnchor && (
-                                <AnchoredMenu
-                                  anchor={msgMenuAnchor}
-                                  onClose={() => setMsgMenuId(null)}
-                                  panelClassName={`${T.msgMenuBg} ${chatMenuTextCls}`}
-                                >
-                                  <button
-                                    type="button"
-                                    role="menuitem"
-                                    onClick={() => {
-                                      setMsgMenuId(null);
-                                      void toggleConversationUnread(c);
-                                    }}
-                                    className={chatMenuItemCls}
-                                  >
-                                    {(c.unread_count ?? 0) > 0 ? (
-                                      <>
-                                        <MailOpen size={14} className="shrink-0" />
-                                        Mark as read
-                                      </>
-                                    ) : (
-                                      <>
-                                        <Bell size={14} className="shrink-0" />
-                                        Mark as unread
-                                      </>
-                                    )}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    role="menuitem"
-                                    onClick={() => {
-                                      toggleMute(c.id);
-                                      setMsgMenuId(null);
-                                    }}
-                                    className={chatMenuItemCls}
-                                  >
-                                    {mutedChats.has(c.id) ? (
-                                      <>
-                                        <Volume2 size={14} className="shrink-0" />
-                                        Unmute
-                                      </>
-                                    ) : (
-                                      <>
-                                        <VolumeX size={14} className="shrink-0" />
-                                        Mute
-                                      </>
-                                    )}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    role="menuitem"
-                                    onClick={() => {
-                                      toggleArchive(c.id);
-                                      setMsgMenuId(null);
-                                    }}
-                                    className={chatMenuItemCls}
-                                  >
-                                    <EyeOff size={14} className="shrink-0" />
-                                    Hide Chat
-                                  </button>
-                                  <div className={chatMenuDividerCls} />
-                                  <button
-                                    type="button"
-                                    role="menuitem"
-                                    onClick={() => {
-                                      setMsgMenuId(null);
-                                      deleteConversation(c);
-                                    }}
-                                    className={chatMenuDangerCls}
-                                  >
-                                    <Trash2 size={14} className="shrink-0" />
-                                    Delete
-                                  </button>
-                                  <button
-                                    type="button"
-                                    role="menuitem"
-                                    onClick={() => {
-                                      setMsgMenuId(null);
-                                      void blockContact(c);
-                                    }}
-                                    className={chatMenuDangerCls}
-                                  >
-                                    <Ban size={14} className="shrink-0" />
-                                    Block
-                                  </button>
-                                  <button
-                                    type="button"
-                                    role="menuitem"
-                                    onClick={() => {
-                                      setMsgMenuId(null);
-                                      void unfriendContact(c);
-                                    }}
-                                    className={chatMenuDangerCls}
-                                  >
-                                    <UserX size={14} className="shrink-0" />
-                                    Unfriend
-                                  </button>
-                                </AnchoredMenu>
-                              )}
                             </motion.div>
                             </SwipeableConversationRow>
                           ))}
+                      {chatMenuContact && msgMenuAnchor && (
+                          <AnchoredMenu
+                            anchor={msgMenuAnchor}
+                            onClose={closeRowMenu}
+                            panelClassName={`${T.msgMenuBg} ${chatMenuTextCls}`}
+                          >
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                closeRowMenu();
+                                void toggleConversationUnread(chatMenuContact);
+                              }}
+                              className={chatMenuItemCls}
+                            >
+                              {(chatMenuContact.unread_count ?? 0) > 0 ? (
+                                <>
+                                  <MailOpen size={14} className="shrink-0" />
+                                  Mark as read
+                                </>
+                              ) : (
+                                <>
+                                  <Bell size={14} className="shrink-0" />
+                                  Mark as unread
+                                </>
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                toggleMute(chatMenuContact.id);
+                                closeRowMenu();
+                              }}
+                              className={chatMenuItemCls}
+                            >
+                              {mutedChats.has(chatMenuContact.id) ? (
+                                <>
+                                  <Volume2 size={14} className="shrink-0" />
+                                  Unmute
+                                </>
+                              ) : (
+                                <>
+                                  <VolumeX size={14} className="shrink-0" />
+                                  Mute
+                                </>
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                toggleArchive(chatMenuContact.id);
+                                closeRowMenu();
+                              }}
+                              className={chatMenuItemCls}
+                            >
+                              <EyeOff size={14} className="shrink-0" />
+                              Hide Chat
+                            </button>
+                            <div className={chatMenuDividerCls} />
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                closeRowMenu();
+                                deleteConversation(chatMenuContact);
+                              }}
+                              className={chatMenuDangerCls}
+                            >
+                              <Trash2 size={14} className="shrink-0" />
+                              Delete
+                            </button>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                closeRowMenu();
+                                void blockContact(chatMenuContact);
+                              }}
+                              className={chatMenuDangerCls}
+                            >
+                              <Ban size={14} className="shrink-0" />
+                              Block
+                            </button>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                closeRowMenu();
+                                void unfriendContact(chatMenuContact);
+                              }}
+                              className={chatMenuDangerCls}
+                            >
+                              <UserX size={14} className="shrink-0" />
+                              Unfriend
+                            </button>
+                          </AnchoredMenu>
+                      )}
                     </>
                       )}
                     </>
