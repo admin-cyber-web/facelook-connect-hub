@@ -1,4 +1,11 @@
-﻿import React, { useState, useEffect, useRef, useCallback } from "react";
+﻿import React, {
+  useState,
+  useEffect,
+  useRef,
+  useCallback,
+  useLayoutEffect,
+} from "react";
+import { createPortal } from "react-dom";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { ReactionBubbles } from "./ReactionBar";
 import { ChatMsgActionMenu, ChatReactionPicker } from "./ChatMsgActionMenu";
@@ -352,6 +359,117 @@ function SwipeableConversationRow({
         {children}
       </div>
     </div>
+  );
+}
+
+// ── Portal-anchored popover menu ──────────────────────────────────────────────
+interface MenuAnchor {
+  trigger: HTMLElement | null;
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+}
+
+/**
+ * Menu rendered into document.body with fixed coordinates.
+ *
+ * Conversation rows sit inside an `overflow-hidden` swipe container that also
+ * carries a translate transform, so an in-place absolute menu gets clipped by
+ * the row/list and slides underneath neighbouring names. Mounting into the body
+ * with a top-layer z-index and viewport clamping keeps every item visible, and
+ * the menu is dismissed on outside press, Escape, resize or list scroll.
+ */
+function AnchoredMenu({
+  anchor,
+  onClose,
+  width = 196,
+  panelClassName = "",
+  children,
+}: {
+  anchor: MenuAnchor;
+  onClose: () => void;
+  width?: number;
+  panelClassName?: string;
+  children: React.ReactNode;
+}) {
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+
+  useLayoutEffect(() => {
+    const el = menuRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const vw = window.innerWidth || document.documentElement.clientWidth;
+    const vh = window.innerHeight || document.documentElement.clientHeight;
+    const gap = 6;
+    const margin = 8;
+    // Right-align to the trigger, then clamp inside the viewport.
+    const maxLeft = Math.max(margin, vw - rect.width - margin);
+    const left = Math.min(Math.max(margin, anchor.right - rect.width), maxLeft);
+    // Prefer below the trigger; flip (or clamp) above when the list ends low.
+    let top = anchor.bottom + gap;
+    if (top + rect.height > vh - margin) {
+      const above = anchor.top - gap - rect.height;
+      top = above >= margin ? above : Math.max(margin, vh - rect.height - margin);
+    }
+    setPos({ top, left });
+  }, [anchor, width]);
+
+  useEffect(() => {
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      const el = menuRef.current;
+      if (!(target instanceof Node)) {
+        onClose();
+        return;
+      }
+      if (el && el.contains(target)) return;
+      // The trigger toggles the menu itself — don't pre-close and re-open it.
+      if (anchor.trigger && anchor.trigger.contains(target)) return;
+      onClose();
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    const onScroll = (event: Event) => {
+      const el = menuRef.current;
+      if (el && event.target instanceof Node && el.contains(event.target)) return;
+      onClose();
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("keydown", onKeyDown);
+    window.addEventListener("resize", onClose);
+    window.addEventListener("scroll", onScroll, true);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("resize", onClose);
+      window.removeEventListener("scroll", onScroll, true);
+    };
+  }, [anchor, onClose]);
+
+  return createPortal(
+    <motion.div
+      ref={menuRef}
+      role="menu"
+      initial={{ opacity: 0, scale: 0.96 }}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={{ duration: 0.12, ease: "easeOut" }}
+      style={{
+        position: "fixed",
+        top: pos?.top ?? anchor.bottom + 6,
+        left: pos?.left ?? Math.max(8, anchor.right - width),
+        width,
+        visibility: pos ? "visible" : "hidden",
+        zIndex: 2147483000,
+      }}
+      className={`max-h-[min(72dvh,440px)] overflow-y-auto overscroll-contain rounded-2xl border py-1 shadow-2xl ring-1 ring-black/5 ${panelClassName}`}
+      onClick={(e) => e.stopPropagation()}
+    >
+      {children}
+    </motion.div>,
+    document.body,
   );
 }
 
@@ -1333,6 +1451,7 @@ const ChatSystem: React.FC<ChatSystemProps> = ({
   const [chatSearch, setChatSearch] = useState("");
   const [showChatSearch, setShowChatSearch] = useState(false);
   const [msgMenuId, setMsgMenuId] = useState<string | null>(null);
+  const [msgMenuAnchor, setMsgMenuAnchor] = useState<MenuAnchor | null>(null);
   const [replyTo, setReplyTo] = useState<Message | null>(null);
   const [showSongLibrary, setShowSongLibrary] = useState(false);
   const [songLibrary] = useState<ChatMusicTrack[]>(() => {
@@ -1819,6 +1938,23 @@ useEffect(() => {
   }, [messages]);
 
   const T = THEME_CFG[theme];
+  // 3-dot row menu is portal-rendered, so it carries its own readable label
+  // colours for light (dairy/comic) and dark (whatsapp/maroon) themes.
+  const chatMenuIsLight = theme === "dairy-notebook" || theme === "comic";
+  const chatMenuTextCls = chatMenuIsLight ? "text-stone-800" : "text-white";
+  const chatMenuItemCls = `flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-[13px] font-bold leading-tight transition-colors ${
+    chatMenuIsLight
+      ? "text-stone-800 hover:bg-stone-900/[0.07] active:bg-stone-900/[0.12]"
+      : "text-white/90 hover:bg-white/10 active:bg-white/20"
+  }`;
+  const chatMenuDangerCls = `flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-[13px] font-bold leading-tight transition-colors ${
+    chatMenuIsLight
+      ? "text-[#B91C1C] hover:bg-red-500/10 active:bg-red-500/15"
+      : "text-red-300 hover:bg-red-500/15 active:bg-red-500/25"
+  }`;
+  const chatMenuDividerCls = `my-1 h-px w-full ${
+    chatMenuIsLight ? "bg-stone-900/10" : "bg-white/10"
+  }`;
   // Opaque panel background for sub-views (Friends/Chat list, Menu, Settings, Archive).
   // Never transparent — always a solid theme color so nothing bleeds through.
   const panelBg =
@@ -5544,100 +5680,130 @@ useEffect(() => {
                                 </div>
                               </div>
                               <button
+                                type="button"
+                                aria-label={`Options for ${c.full_name}`}
+                                aria-haspopup="menu"
+                                aria-expanded={msgMenuId === `contact-${c.id}`}
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  setMsgMenuId(
-                                    msgMenuId === `contact-${c.id}`
-                                      ? null
-                                      : `contact-${c.id}`,
-                                  );
+                                  if (msgMenuId === `contact-${c.id}`) {
+                                    setMsgMenuId(null);
+                                    return;
+                                  }
+                                  const rect =
+                                    e.currentTarget.getBoundingClientRect();
+                                  setMsgMenuAnchor({
+                                    trigger: e.currentTarget,
+                                    top: rect.top,
+                                    bottom: rect.bottom,
+                                    left: rect.left,
+                                    right: rect.right,
+                                  });
+                                  setMsgMenuId(`contact-${c.id}`);
                                 }}
                                 className={`w-7 h-7 rounded-lg flex items-center justify-center ${T.text3} hover:bg-white/10 shrink-0`}
                               >
                                 <MoreVertical size={14} />
                               </button>
-                              <AnimatePresence>
-                                {msgMenuId === `contact-${c.id}` && (
-                                  <motion.div
-                                    initial={{ opacity: 0, scale: 0.9 }}
-                                    animate={{ opacity: 1, scale: 1 }}
-                                    exit={{ opacity: 0, scale: 0.9 }}
-                                    className={`absolute right-10 top-1/2 -translate-y-1/2 z-50 rounded-2xl border shadow-xl overflow-hidden min-w-[140px] ${T.msgMenuBg}`}
-                                    onClick={(e) => e.stopPropagation()}
+                              {msgMenuId === `contact-${c.id}` && msgMenuAnchor && (
+                                <AnchoredMenu
+                                  anchor={msgMenuAnchor}
+                                  onClose={() => setMsgMenuId(null)}
+                                  panelClassName={`${T.msgMenuBg} ${chatMenuTextCls}`}
+                                >
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => {
+                                      setMsgMenuId(null);
+                                      void toggleConversationUnread(c);
+                                    }}
+                                    className={chatMenuItemCls}
                                   >
-                                    <button
-                                      onClick={() => {
-                                        setMsgMenuId(null);
-                                        void toggleConversationUnread(c);
-                                      }}
-                                      className={`flex items-center gap-2 w-full px-4 py-3 text-sm font-bold hover:bg-white/5 ${T.text1}`}
-                                    >
-                                      {(c.unread_count ?? 0) > 0 ? (
-                                        <>
-                                          <MailOpen size={14} /> Mark as read
-                                        </>
-                                      ) : (
-                                        <>
-                                          <Bell size={14} /> Mark as unread
-                                        </>
-                                      )}
-                                    </button>
-                                    <button
-                                      onClick={() => {
-                                        toggleMute(c.id);
-                                        setMsgMenuId(null);
-                                      }}
-                                      className={`flex items-center gap-2 w-full px-4 py-3 text-sm font-bold hover:bg-white/5 ${T.text1}`}
-                                    >
-                                      {mutedChats.has(c.id) ? (
-                                        <>
-                                          <Volume2 size={14} /> Unmute
-                                        </>
-                                      ) : (
-                                        <>
-                                          <VolumeX size={14} /> Mute
-                                        </>
-                                      )}
-                                    </button>
-                                    <button
-                                      onClick={() => {
-                                        toggleArchive(c.id);
-                                        setMsgMenuId(null);
-                                      }}
-                                      className={`flex items-center gap-2 w-full px-4 py-3 text-sm font-bold hover:bg-white/5 ${T.text1}`}
-                                    >
-                                      <EyeOff size={14} /> Hide Chat
-                                    </button>
-                                    <button
-                                      onClick={() => {
-                                        setMsgMenuId(null);
-                                        deleteConversation(c);
-                                      }}
-                                      className={`flex items-center gap-2 w-full px-4 py-3 text-sm font-bold hover:bg-red-500/10 ${T.dangerText}`}
-                                    >
-                                      <Trash2 size={14} /> Delete
-                                    </button>
-                                    <button
-                                      onClick={() => {
-                                        setMsgMenuId(null);
-                                        void blockContact(c);
-                                      }}
-                                      className={`flex items-center gap-2 w-full px-4 py-3 text-sm font-bold hover:bg-red-500/10 ${T.dangerText}`}
-                                    >
-                                      <Ban size={14} /> Block
-                                    </button>
-                                    <button
-                                      onClick={() => {
-                                        setMsgMenuId(null);
-                                        void unfriendContact(c);
-                                      }}
-                                      className={`flex items-center gap-2 w-full px-4 py-3 text-sm font-bold hover:bg-red-500/10 ${T.dangerText}`}
-                                    >
-                                      <UserX size={14} /> Unfriend
-                                    </button>
-                                  </motion.div>
-                                )}
-                              </AnimatePresence>
+                                    {(c.unread_count ?? 0) > 0 ? (
+                                      <>
+                                        <MailOpen size={14} className="shrink-0" />
+                                        Mark as read
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Bell size={14} className="shrink-0" />
+                                        Mark as unread
+                                      </>
+                                    )}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => {
+                                      toggleMute(c.id);
+                                      setMsgMenuId(null);
+                                    }}
+                                    className={chatMenuItemCls}
+                                  >
+                                    {mutedChats.has(c.id) ? (
+                                      <>
+                                        <Volume2 size={14} className="shrink-0" />
+                                        Unmute
+                                      </>
+                                    ) : (
+                                      <>
+                                        <VolumeX size={14} className="shrink-0" />
+                                        Mute
+                                      </>
+                                    )}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => {
+                                      toggleArchive(c.id);
+                                      setMsgMenuId(null);
+                                    }}
+                                    className={chatMenuItemCls}
+                                  >
+                                    <EyeOff size={14} className="shrink-0" />
+                                    Hide Chat
+                                  </button>
+                                  <div className={chatMenuDividerCls} />
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => {
+                                      setMsgMenuId(null);
+                                      deleteConversation(c);
+                                    }}
+                                    className={chatMenuDangerCls}
+                                  >
+                                    <Trash2 size={14} className="shrink-0" />
+                                    Delete
+                                  </button>
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => {
+                                      setMsgMenuId(null);
+                                      void blockContact(c);
+                                    }}
+                                    className={chatMenuDangerCls}
+                                  >
+                                    <Ban size={14} className="shrink-0" />
+                                    Block
+                                  </button>
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => {
+                                      setMsgMenuId(null);
+                                      void unfriendContact(c);
+                                    }}
+                                    className={chatMenuDangerCls}
+                                  >
+                                    <UserX size={14} className="shrink-0" />
+                                    Unfriend
+                                  </button>
+                                </AnchoredMenu>
+                              )}
                             </motion.div>
                             </SwipeableConversationRow>
                           ))}
