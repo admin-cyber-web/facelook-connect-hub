@@ -128,7 +128,9 @@ const formatMusicTime = (seconds: number) => {
 };
 
 // ── Messenger-style horizontal swipe action tray for conversation rows ────────
-const SWIPE_ACTION_WIDTH = 60;
+// Six actions at 54px keeps the whole tray reachable on a 360px-wide phone
+// while still leaving a slice of the row visible behind it.
+const SWIPE_ACTION_WIDTH = 54;
 
 interface SwipeAction {
   key: string;
@@ -1419,6 +1421,9 @@ const ChatSystem: React.FC<ChatSystemProps> = ({
   // their deps (otherwise fetchContacts → setBlockedUserIds → fetchStories
   // identity changes → bootstrap effect re-runs → infinite loop & flicker).
   const blockedUserIdsRef = useRef<Set<string>>(new Set());
+  // Set once a chat_preferences query succeeds: until the migration is applied
+  // the writes stay local (localStorage cache) instead of spamming errors.
+  const chatPrefsAvailableRef = useRef(false);
   const deletedForMeIdsRef = useRef<Set<string>>(new Set());
   const lastContactsFetchAtRef = useRef(0);
   const contactsFetchInFlightRef = useRef(false);
@@ -2097,6 +2102,43 @@ useEffect(() => {
     setFriendshipMap(map);
   }, [userId]);
 
+  // ── Chat preferences (mute / hidden / cleared) ────────────────────────────
+  // These live in `chat_preferences` so they survive reinstalls and follow the
+  // user across devices. localStorage stays a cache so the UI is instant.
+  const fetchChatPreferences = useCallback(async () => {
+    if (!userId) return;
+    const { data, error } = await supabase
+      .from("chat_preferences")
+      .select("contact_id, is_muted, is_hidden, cleared_at")
+      .eq("user_id", userId)
+      .limit(1000);
+    if (error) {
+      // Table not migrated yet — keep the local cache working.
+      chatPrefsAvailableRef.current = false;
+      return;
+    }
+    chatPrefsAvailableRef.current = true;
+    const nextMuted = new Set<string>();
+    const nextHidden = new Set<string>();
+    const nextCleared: Record<string, string> = {};
+    for (const row of (data || []) as {
+      contact_id: string;
+      is_muted: boolean | null;
+      is_hidden: boolean | null;
+      cleared_at: string | null;
+    }[]) {
+      if (!row.contact_id) continue;
+      if (row.is_muted) nextMuted.add(row.contact_id);
+      if (row.is_hidden) nextHidden.add(row.contact_id);
+      if (row.cleared_at) nextCleared[row.contact_id] = row.cleared_at;
+    }
+    // Server rows are the source of truth, so a mute/hide removed on another
+    // device disappears here too.
+    setMutedChats(nextMuted);
+    setArchivedChats(nextHidden);
+    setDeletedChats(nextCleared);
+  }, [userId]);
+
   // ── Fetch pending requests ────────────────────────────────────────────────
   const fetchPendingRequests = useCallback(async () => {
     const { data } = await supabase
@@ -2150,9 +2192,11 @@ useEffect(() => {
   }, [userId]);
 
   // ── Fetch contacts ────────────────────────────────────────────────────────
-  const fetchContacts = useCallback(async () => {
+  const fetchContacts = useCallback(async (force = false) => {
     const now = Date.now();
-    if (now - lastContactsFetchAtRef.current < 1200) return;
+    // A forced refresh skips the debounce so block/unfriend/delete changes land
+    // immediately instead of waiting for the next poll tick.
+    if (!force && now - lastContactsFetchAtRef.current < 1200) return;
     if (contactsFetchInFlightRef.current) return;
     lastContactsFetchAtRef.current = now;
     contactsFetchInFlightRef.current = true;
@@ -2598,6 +2642,7 @@ useEffect(() => {
     fetchFriendships();
     fetchPendingRequests();
     fetchContacts();
+    void fetchChatPreferences();
     fetchMyProfile();
     fetchStories();
   }, [
@@ -2605,6 +2650,7 @@ useEffect(() => {
     fetchFriendships,
     fetchPendingRequests,
     fetchContacts,
+    fetchChatPreferences,
     fetchMyProfile,
     fetchStories,
   ]);
@@ -2901,12 +2947,20 @@ useEffect(() => {
         void fetchFriendships();
         void fetchPendingRequests();
         void fetchContacts();
+        void fetchChatPreferences();
       } },
     );
     return () => {
       cleanup();
     };
-  }, [isOpen, userId, fetchFriendships, fetchPendingRequests, fetchContacts]);
+  }, [
+    isOpen,
+    userId,
+    fetchFriendships,
+    fetchPendingRequests,
+    fetchContacts,
+    fetchChatPreferences,
+  ]);
 
   // ── Realtime: new messages → alert ────────────────────────────────────────
   useEffect(() => {
@@ -4142,18 +4196,68 @@ useEffect(() => {
     }
     return c.last_message || "";
   };
-  const toggleMute = (id: string) =>
+  // Upserts the full preference row so a single Supabase write keeps mute,
+  // hidden and cleared state consistent (no read-modify-write race).
+  const persistChatPreference = async (
+    contactId: string,
+    patch: {
+      is_muted?: boolean;
+      is_hidden?: boolean;
+      cleared_at?: string | null;
+    },
+  ) => {
+    if (!userId) return;
+    const row = {
+      user_id: userId,
+      contact_id: contactId,
+      is_muted: patch.is_muted ?? mutedChats.has(contactId),
+      is_hidden: patch.is_hidden ?? archivedChats.has(contactId),
+      cleared_at:
+        patch.cleared_at !== undefined
+          ? patch.cleared_at
+          : deletedChats[contactId] ?? null,
+      updated_at: new Date().toISOString(),
+    };
+    const { error } = await supabase
+      .from("chat_preferences")
+      .upsert(row, { onConflict: "user_id,contact_id" });
+    if (error) {
+      // Local state (and its localStorage cache) still holds the change.
+      console.warn("chat_preferences write failed:", error.message);
+      return;
+    }
+    chatPrefsAvailableRef.current = true;
+  };
+
+  const toggleMute = async (c: ChatContact) => {
+    const next = !mutedChats.has(c.id);
     setMutedChats((prev) => {
       const n = new Set(prev);
-      n.has(id) ? n.delete(id) : n.add(id);
+      if (next) n.add(c.id);
+      else n.delete(c.id);
       return n;
     });
-  const toggleArchive = (id: string) =>
+    await persistChatPreference(c.id, { is_muted: next });
+    toast.success(next ? `${c.full_name} muted` : `${c.full_name} unmuted`);
+  };
+
+  // Hide / Unhide — the Archive section under Menu reads the same state.
+  const applyChatHidden = async (c: ChatContact, hidden: boolean) => {
     setArchivedChats((prev) => {
       const n = new Set(prev);
-      n.has(id) ? n.delete(id) : n.add(id);
+      if (hidden) n.add(c.id);
+      else n.delete(c.id);
       return n;
     });
+    await persistChatPreference(c.id, { is_hidden: hidden });
+    toast.success(
+      hidden
+        ? "Chat hidden — restore it from Menu → Archive."
+        : "Chat restored to your list.",
+    );
+  };
+  const toggleHideChat = (c: ChatContact) =>
+    applyChatHidden(c, !archivedChats.has(c.id));
 
   // ── Conversation swipe-tray actions ────────────────────────────────────────
   // Mark as unread flips the persisted read state (messages.seen_at) on the last
@@ -4233,6 +4337,8 @@ useEffect(() => {
       return;
     const clearedAt = new Date().toISOString();
     setDeletedChats((prev) => ({ ...prev, [c.id]: clearedAt }));
+    // Persist the clear marker so the chat stays gone after a reload.
+    void persistChatPreference(c.id, { cleared_at: clearedAt });
     // Drop the preview now so an in-flight refresh cannot flash it back.
     setContacts((prev) =>
       prev.map((x) =>
@@ -4273,14 +4379,41 @@ useEffect(() => {
       .or(
         `and(sender_id.eq.${userId},receiver_id.eq.${c.id}),and(sender_id.eq.${c.id},receiver_id.eq.${userId})`,
       );
+    // Forget this chat's mute/hide/clear rows so a future unblock starts clean.
+    void supabase
+      .from("chat_preferences")
+      .delete()
+      .eq("user_id", userId)
+      .eq("contact_id", c.id);
+    setMutedChats((prev) => {
+      const n = new Set(prev);
+      n.delete(c.id);
+      return n;
+    });
+    setArchivedChats((prev) => {
+      const n = new Set(prev);
+      n.delete(c.id);
+      return n;
+    });
+    setDeletedChats((prev) => {
+      const next = { ...prev };
+      delete next[c.id];
+      return next;
+    });
     const nextBlocked = new Set(blockedUserIdsRef.current);
     nextBlocked.add(c.id);
     blockedUserIdsRef.current = nextBlocked;
     setBlockedUserIds(new Set(nextBlocked));
+    // Immediate list/UI removal, then reconcile against the server.
     setContacts((prev) => prev.filter((x) => x.id !== c.id));
     setMessageRequests((prev) => prev.filter((x) => x.id !== c.id));
+    setFriendshipMap((prev) => {
+      const n = new Map(prev);
+      n.delete(c.id);
+      return n;
+    });
     if (selectedUser?.id === c.id) setSelectedUser(null);
-    await Promise.all([fetchFriendships(), fetchContacts()]);
+    await Promise.all([fetchFriendships(), fetchContacts(true)]);
     toast.success("User blocked.");
   };
 
@@ -4300,8 +4433,15 @@ useEffect(() => {
       toast.error("Could not unfriend: " + error.message);
       return;
     }
-    await Promise.all([fetchFriendships(), fetchContacts()]);
-    toast.success("Friend removed.");
+    // Drop the friendship now so the Friends UI updates on the tap, not on the
+    // next poll tick (fetchContacts is debounced).
+    setFriendshipMap((prev) => {
+      const n = new Map(prev);
+      n.delete(c.id);
+      return n;
+    });
+    await Promise.all([fetchFriendships(), fetchContacts(true)]);
+    toast.success(`Unfriended ${c.full_name}.`);
   };
 
   // ── Typing tracker ────────────────────────────────────────────────────────
@@ -5622,7 +5762,15 @@ useEffect(() => {
                                   ),
                                   accent:
                                     "bg-gradient-to-br from-amber-400 to-orange-500",
-                                  onClick: () => toggleMute(c.id),
+                                  onClick: () => void toggleMute(c),
+                                },
+                                {
+                                  key: "hide",
+                                  label: "Hide",
+                                  icon: <EyeOff size={16} />,
+                                  accent:
+                                    "bg-gradient-to-br from-teal-500 to-cyan-600",
+                                  onClick: () => void applyChatHidden(c, true),
                                 },
                                 {
                                   key: "block",
@@ -5754,7 +5902,7 @@ useEffect(() => {
                               type="button"
                               role="menuitem"
                               onClick={() => {
-                                toggleMute(chatMenuContact.id);
+                                void toggleMute(chatMenuContact);
                                 closeRowMenu();
                               }}
                               className={chatMenuItemCls}
@@ -5775,7 +5923,7 @@ useEffect(() => {
                               type="button"
                               role="menuitem"
                               onClick={() => {
-                                toggleArchive(chatMenuContact.id);
+                                void toggleHideChat(chatMenuContact);
                                 closeRowMenu();
                               }}
                               className={chatMenuItemCls}
@@ -6096,7 +6244,7 @@ useEffect(() => {
                           <button
                             onClick={() => {
                               if (selectedUser) {
-                                toggleArchive(selectedUser.id);
+                                void toggleHideChat(selectedUser);
                                 setSelectedUser(null);
                                 setMessages([]);
                                 setShowChatMenu(false);
@@ -6122,8 +6270,8 @@ useEffect(() => {
                                     toast.error("Could not disconnect this connection.");
                                     return;
                                   }
-                                  await Promise.all([fetchFriendships(), fetchContacts()]);
-                                  toggleArchive(selectedUser.id);
+                                  await Promise.all([fetchFriendships(), fetchContacts(true)]);
+                                  void toggleHideChat(selectedUser);
                                   setSelectedUser(null);
                                   setMessages([]);
                                   setShowChatMenu(false);
@@ -7727,7 +7875,7 @@ useEffect(() => {
                             <button
                               onClick={(e) => {
                                 e.stopPropagation();
-                                toggleArchive(c.id);
+                                void applyChatHidden(c, false);
                               }}
                               className={`flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-black ${T.pill}`}
                             >
