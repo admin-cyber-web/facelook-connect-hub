@@ -1272,6 +1272,29 @@ const ChatSystem: React.FC<ChatSystemProps> = ({
   });
   // Only one conversation row keeps its swipe tray open at a time.
   const [openSwipeId, setOpenSwipeId] = useState<string | null>(null);
+  // In-app confirmation for destructive actions. `window.confirm()` is a
+  // silent no-op inside the Android WebView (it answers false without any
+  // prompt), so Delete/Block/Unfriend looked like dead buttons on mobile.
+  const [confirmAction, setConfirmAction] = useState<{
+    message: string;
+    confirmLabel: string;
+  } | null>(null);
+  const confirmResolverRef = useRef<((ok: boolean) => void) | null>(null);
+  const askConfirm = useCallback(
+    (message: string, confirmLabel: string) =>
+      new Promise<boolean>((resolve) => {
+        confirmResolverRef.current?.(false);
+        confirmResolverRef.current = resolve;
+        setConfirmAction({ message, confirmLabel });
+      }),
+    [],
+  );
+  const settleConfirm = (ok: boolean) => {
+    const resolve = confirmResolverRef.current;
+    confirmResolverRef.current = null;
+    setConfirmAction(null);
+    resolve?.(ok);
+  };
 
   // ── Online users via Supabase Presence ────────────────────────────────────
   const [onlineUsers, setOnlineUsers] = useState<Set<string>>(new Set());
@@ -4171,18 +4194,17 @@ useEffect(() => {
     scheduleContactsRefresh();
   };
 
-  const deleteConversation = (c: ChatContact) => {
+  const deleteConversation = async (c: ChatContact) => {
     setOpenSwipeId(null);
     if (!c.last_message_at) {
       toast.error("This chat has no messages to delete.");
       return;
     }
-    if (
-      !window.confirm(
-        `Delete this conversation with ${c.full_name}? It comes back when they message you again.`,
-      )
-    )
-      return;
+    const confirmed = await askConfirm(
+      `Delete this conversation with ${c.full_name}? It comes back when they message you again.`,
+      "Delete",
+    );
+    if (!confirmed) return;
     const clearedAt = new Date().toISOString();
     setDeletedChats((prev) => ({ ...prev, [c.id]: clearedAt }));
     // Persist the clear marker so the chat stays gone after a reload.
@@ -4208,12 +4230,11 @@ useEffect(() => {
   const blockContact = async (c: ChatContact) => {
     setOpenSwipeId(null);
     if (!userId) return;
-    if (
-      !window.confirm(
-        `Block ${c.full_name}? You will no longer see each other's messages or content.`,
-      )
-    )
-      return;
+    const confirmed = await askConfirm(
+      `Block ${c.full_name}? You will no longer see each other's messages or content.`,
+      "Block",
+    );
+    if (!confirmed) return;
     const { error } = await supabase
       .from("user_blocks")
       .insert({ blocker_id: userId, blocked_id: c.id });
@@ -4272,7 +4293,7 @@ useEffect(() => {
       toast.error("You are not friends with this user.");
       return;
     }
-    if (!window.confirm(`Unfriend ${c.full_name}?`)) return;
+    if (!(await askConfirm(`Unfriend ${c.full_name}?`, "Unfriend"))) return;
     const { error } = await supabase
       .from("friendships")
       .delete()
@@ -7805,6 +7826,42 @@ useEffect(() => {
           </AnimatePresence>
 
           {/* Sticker Picker Modal */}
+
+          {/* In-app confirmation (window.confirm is dead in the Android WebView) */}
+          {confirmAction && (
+            <div
+              className="absolute inset-0 z-[320] flex items-center justify-center bg-black/70 p-5 backdrop-blur-sm"
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={(event) => event.stopPropagation()}
+            >
+              <div
+                role="alertdialog"
+                aria-modal="true"
+                aria-label={confirmAction.confirmLabel}
+                className="w-full max-w-sm rounded-2xl bg-[#16151b] p-4 ring-1 ring-white/15"
+              >
+                <p className="text-sm font-semibold leading-snug text-white/90">
+                  {confirmAction.message}
+                </p>
+                <div className="mt-4 flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => settleConfirm(false)}
+                    className="flex-1 rounded-xl border border-white/10 px-4 py-3 text-sm font-bold text-white/75 active:scale-[0.98]"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => settleConfirm(true)}
+                    className="flex-1 rounded-xl bg-rose-600 px-4 py-3 text-sm font-black text-white active:scale-[0.98]"
+                  >
+                    {confirmAction.confirmLabel}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
           <StickerPicker
             isOpen={showStickerPicker}
             onClose={() => setShowStickerPicker(false)}
