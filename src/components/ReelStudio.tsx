@@ -16,6 +16,7 @@ import {
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabaseClient";
 import { uploadBunnyImage, uploadBunnyVideo } from "@/lib/bunny";
+import { fetchBunnyChatSongs, mergeMusicLibrary } from "@/lib/bunnyMusic";
 import type { BunnyVideoResult } from "@/lib/bunny";
 import {
   getReelSettings,
@@ -291,22 +292,31 @@ export default function ReelStudio({
   useEffect(() => {
     if (!isOpen) return;
     let cancelled = false;
-    supabase
-      .from("reel_music_tracks")
-      .select("id, title, artist, audio_url, cover_url")
-      .eq("is_active", true)
-      .order("created_at", { ascending: false })
-      .limit(24)
-      .then(({ data, error }) => {
-        if (cancelled) return;
-        if (error) {
-          // The migration is intentionally optional during rollout. Custom
-          // upload remains usable while the curated table is being seeded.
-          setMusicTracks(makeFallbackTracks());
-          return;
-        }
-        setMusicTracks((data || []) as ReelMusicTrack[]);
-      });
+    void (async () => {
+      // Curated songs come from the Bunny Storage `chat-songs/` folder; rows
+      // whose URLs no longer play (Cloudinary 401) are dropped by the merge.
+      const bunnyTracks: ReelMusicTrack[] = (await fetchBunnyChatSongs()).map((track) => ({
+        id: track.id,
+        title: track.title,
+        artist: track.artist,
+        audio_url: track.audio_url,
+      }));
+      if (cancelled) return;
+      const { data, error } = await supabase
+        .from("reel_music_tracks")
+        .select("id, title, artist, audio_url, cover_url")
+        .eq("is_active", true)
+        .order("created_at", { ascending: false })
+        .limit(24);
+      if (cancelled) return;
+      if (error) {
+        // The migration is intentionally optional during rollout. The Bunny
+        // catalogue and custom upload keep music usable either way.
+        setMusicTracks(mergeMusicLibrary(bunnyTracks, makeFallbackTracks()));
+        return;
+      }
+      setMusicTracks(mergeMusicLibrary(bunnyTracks, (data || []) as ReelMusicTrack[]));
+    })();
     return () => {
       cancelled = true;
     };

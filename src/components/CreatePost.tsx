@@ -27,6 +27,7 @@ import { extractMentionTokens, nameToUsername, Mention } from "@/lib/mentions";
 import { sanitizeText } from "@/lib/profanityFilter";
 import { generatePostSEO } from "@/lib/geminiClient";
 import { uploadBunnyImage, uploadBunnyVideo } from "@/lib/bunny";
+import { fetchBunnyChatSongs, mergeMusicLibrary } from "@/lib/bunnyMusic";
 import {
   describeMediaFile,
   getMediaKind,
@@ -370,15 +371,26 @@ const CreatePost = ({
   useEffect(() => {
     if (!isOpen) return;
     let cancelled = false;
-    supabase
-      .from("reel_music_tracks")
-      .select("id, title, artist, audio_url")
-      .eq("is_active", true)
-      .order("created_at", { ascending: false })
-      .limit(24)
-      .then(({ data }) => {
-        if (!cancelled) setMusicTracks((data || []) as ComposerMusicTrack[]);
-      });
+    void (async () => {
+      // Curated songs live in the Bunny Storage `chat-songs/` folder; the old
+      // Cloudinary-hosted rows answer 401, so Bunny tracks come first and rows
+      // with unusable URLs are dropped by the merge.
+      const bunnyTracks: ComposerMusicTrack[] = (await fetchBunnyChatSongs()).map((track) => ({
+        id: track.id,
+        title: track.title,
+        artist: track.artist,
+        audio_url: track.audio_url,
+      }));
+      if (cancelled) return;
+      const { data } = await supabase
+        .from("reel_music_tracks")
+        .select("id, title, artist, audio_url")
+        .eq("is_active", true)
+        .order("created_at", { ascending: false })
+        .limit(24);
+      if (cancelled) return;
+      setMusicTracks(mergeMusicLibrary(bunnyTracks, (data || []) as ComposerMusicTrack[]));
+    })();
     return () => { cancelled = true; };
   }, [isOpen]);
 

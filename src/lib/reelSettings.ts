@@ -1,3 +1,5 @@
+import { isBrokenMusicUrl } from "@/lib/bunnyMusic";
+
 export type ReelFilterKey =
   | "none"
   | "cinematic"
@@ -90,15 +92,20 @@ export function getReelSettings(post: any) {
     ? rateCandidate
     : 1;
 
+  // Cloudinary-hosted tracks stored on older posts answer 401, so they are
+  // treated as missing rather than played and failing.
+  const storedAudioUrl = firstNonBlank(
+    post?.audio_url,
+    post?.music_track_url,
+    metadata.audio_url,
+    metadata.music_track_url,
+    metadata.vibe_audio_url,
+  );
+  const audioUrl = storedAudioUrl && !isBrokenMusicUrl(storedAudioUrl) ? storedAudioUrl : null;
+
   return {
     videoUrl: firstNonBlank(post?.video_url, post?.media_url),
-    audioUrl: firstNonBlank(
-      post?.audio_url,
-      post?.music_track_url,
-      metadata.audio_url,
-      metadata.music_track_url,
-      metadata.vibe_audio_url,
-    ),
+    audioUrl,
     audioTitle: firstNonBlank(
       post?.audio_title,
       post?.music_track_title,

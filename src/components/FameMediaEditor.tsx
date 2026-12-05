@@ -20,6 +20,7 @@ import {
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabaseClient";
 import { getMediaKind } from "@/lib/mediaFile";
+import { fetchBunnyChatSongs, mergeMusicLibrary } from "@/lib/bunnyMusic";
 
 export interface EditorMusicSelection {
   id: string | null;
@@ -309,22 +310,30 @@ const FameMediaEditor = ({ isOpen, file, onClose, onDone }: FameMediaEditorProps
     document.head.append(link);
   }, [isOpen]);
 
-  // Music library: same track table the caption composer uses.
+  // Music library: the Bunny Storage `chat-songs/` folder, then any extra
+  // curated rows. Cloudinary URLs answer 401, so the merge skips them.
   useEffect(() => {
     if (!isOpen) return;
     let cancelled = false;
     setMusicLoading(true);
-    supabase
-      .from("reel_music_tracks")
-      .select("id, title, artist, audio_url")
-      .eq("is_active", true)
-      .order("created_at", { ascending: false })
-      .limit(24)
-      .then(({ data }) => {
-        if (cancelled) return;
-        setMusicTracks((data || []) as EditorMusicSelection[]);
-        setMusicLoading(false);
-      });
+    void (async () => {
+      const bunnyTracks: EditorMusicSelection[] = (await fetchBunnyChatSongs()).map((track) => ({
+        id: track.id,
+        title: track.title,
+        artist: track.artist,
+        audio_url: track.audio_url,
+      }));
+      if (cancelled) return;
+      const { data } = await supabase
+        .from("reel_music_tracks")
+        .select("id, title, artist, audio_url")
+        .eq("is_active", true)
+        .order("created_at", { ascending: false })
+        .limit(24);
+      if (cancelled) return;
+      setMusicTracks(mergeMusicLibrary(bunnyTracks, (data || []) as EditorMusicSelection[]));
+      setMusicLoading(false);
+    })();
     return () => {
       cancelled = true;
     };

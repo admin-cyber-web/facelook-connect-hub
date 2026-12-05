@@ -1,3 +1,5 @@
+import { isBrokenMusicUrl } from "@/lib/bunnyMusic";
+
 export type VibeTag =
   | "storm_alert"
   | "diwali_fest"
@@ -459,7 +461,13 @@ export function getPostVibeAudioUrl(post: unknown, selection?: VibeSelection): s
     metadata.vibe_audio_url,
   ];
   for (const candidate of candidates) {
-    if (typeof candidate === "string" && /^https?:\/\//i.test(candidate)) {
+    // Cloudinary-hosted tracks stored on older posts answer 401, so they are
+    // skipped in favour of the next fallback instead of failing in the player.
+    if (
+      typeof candidate === "string" &&
+      /^https?:\/\//i.test(candidate) &&
+      !isBrokenMusicUrl(candidate)
+    ) {
       return candidate;
     }
   }
