@@ -328,10 +328,17 @@ function SwipeableWallPost({
       )}
       <div
         className="relative"
-        style={{
-          transform: `translateX(${offset}px)`,
-          transition: dragging ? "none" : "transform 170ms ease-out",
-        }}
+        style={
+          // Only transform while the card is actually moving. A permanent
+          // transform layer made Android WebView paint bleeding wall videos
+          // as a black rectangle while their audio kept playing.
+          !bleed || offset !== 0 || dragging
+            ? {
+                transform: `translateX(${offset}px)`,
+                transition: dragging ? "none" : "transform 170ms ease-out",
+              }
+            : undefined
+        }
         onClickCapture={(event) => {
           // A swipe must not also open the post; the next tap just closes it.
           if (!gesture.current.didSwipe) return;
@@ -488,9 +495,12 @@ function WallPost({
         <div
           className={`profile-nav-post-media relative ${
             video
-              ? // Mobile: break out of every ancestor gutter so the video is
-                // flush with both screen edges. Tablet/desktop keeps the card.
-                "left-1/2 w-screen -translate-x-1/2 sm:left-auto sm:-mx-5 sm:w-[calc(100%+2.5rem)] sm:translate-x-0"
+              ? // Mobile: pull out of the section gutter by the exact same
+                // amount on both sides so the video is flush left AND right.
+                // No left/translate trick: the width always matches the
+                // negative margins, and a transform layer is what made
+                // Android WebView render the video as a black box.
+                "-mx-4 w-[calc(100%+2rem)] sm:-mx-5 sm:w-[calc(100%+2.5rem)]"
               : "px-3 pb-3 sm:px-4"
           }`}
         >

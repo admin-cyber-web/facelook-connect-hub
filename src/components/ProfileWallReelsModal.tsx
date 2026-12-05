@@ -25,23 +25,59 @@ function ReelVideo({
 }) {
   const src = post.videoUrl || post.mediaUrl || "";
   const videoRef = useRef<HTMLVideoElement>(null);
-  const [muted, setMuted] = useState(true);
+  // The viewer is always opened from a tap on a timeline video, so every reel
+  // starts unmuted — including the ones revealed by scrolling — and no second
+  // tap on the volume button is needed.
+  const [muted, setMuted] = useState(false);
+  const mutedRef = useRef(false);
+  const activeRef = useRef(active);
+  activeRef.current = active;
   const playback = useHlsVideo(videoRef, src, near, undefined, active, near && !active);
+
+  const playWithSound = useCallback((video: HTMLVideoElement) => {
+    if (!video.isConnected) return;
+    video.muted = mutedRef.current;
+    const attempt = video.play();
+    if (!attempt) return;
+    attempt.catch((error: unknown) => {
+      // Only an autoplay-policy refusal should downgrade to muted; a stream
+      // that is merely not ready yet must keep its sound setting.
+      if (!video.isConnected || mutedRef.current) return;
+      if (!(error instanceof Error) || error.name !== "NotAllowedError") return;
+      mutedRef.current = true;
+      setMuted(true);
+      video.muted = true;
+      void video.play().catch(() => {});
+    });
+  }, []);
+
+  // Play from the commit phase so the tap that opened the viewer still counts
+  // as the user gesture that unlocks audible playback.
+  const attachVideo = useCallback(
+    (node: HTMLVideoElement | null) => {
+      videoRef.current = node;
+      if (!node) return;
+      node.muted = mutedRef.current;
+      if (activeRef.current) playWithSound(node);
+    },
+    [playWithSound],
+  );
 
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
+    video.muted = mutedRef.current;
     if (!active) {
       video.pause();
       return;
     }
-    if (!playback.isHls) void video.play().catch(() => {});
-  }, [active, playback.isHls]);
+    playWithSound(video);
+  }, [active, playWithSound]);
 
   return (
     <>
       <video
-        ref={videoRef}
+        ref={attachVideo}
         src={playback.isHls ? undefined : src}
         poster={post.coverUrl || getBunnyVideoThumbnailUrl(src)}
         className="absolute inset-0 h-full w-full bg-black object-contain"

@@ -182,6 +182,13 @@ export default function AutoPlayMutedVideo({
 
   useEffect(() => {
     setShowPoster(true);
+    // A cached/HLS-reused source can already hold decoded frames before the
+    // media events are wired up. Without this check the tile kept the stale
+    // thumbnail (or the empty black stage) on top of live video.
+    const el = ref.current;
+    if (el && el.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+      setShowPoster(false);
+    }
   }, [src]);
 
   return (
@@ -248,7 +255,9 @@ export default function AutoPlayMutedVideo({
         }}
         onError={handleError}
         onLoadedData={handleLoadedData}
+        onCanPlay={handlePlaying}
         onPlaying={handlePlaying}
+        onSeeked={handlePlaying}
         style={{
           width: "100%",
           height: "100%",
