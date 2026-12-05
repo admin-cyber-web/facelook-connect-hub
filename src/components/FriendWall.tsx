@@ -54,6 +54,8 @@ type CommentRow = {
   content: string;
   created_at: string;
   parent_id?: string | null;
+  is_hidden?: boolean | null;
+  hidden_by_name?: string | null;
 };
 
 type Props = {
@@ -391,9 +393,8 @@ export default function FriendWall({
       for (let offset = 0; ; offset += pageSize) {
         const { data, error } = await supabase
           .from("comments")
-          .select("id,user_id,author,content,created_at,parent_id")
+          .select("id,user_id,author,content,created_at,parent_id,is_hidden,hidden_by_name")
           .eq("post_id", postId)
-          .eq("is_hidden", false)
           .order("created_at", { ascending: true })
           .order("id", { ascending: true })
           .range(offset, offset + pageSize - 1);
@@ -410,6 +411,8 @@ export default function FriendWall({
         content: comment.content,
         createdAt: comment.created_at,
         parentId: comment.parent_id ?? null,
+        isHidden: comment.is_hidden === true,
+        hiddenByName: comment.hidden_by_name ?? null,
       }));
       const reactions: Record<string, Record<string, string[]>> = {};
       const commentIds = comments.map((comment) => comment.id);
@@ -469,9 +472,12 @@ export default function FriendWall({
     setCommentsLoading(false);
   }, []);
 
-  const handleSubmitComment = async (postId: string) => {
+  const handleSubmitComment = async (
+    postId: string,
+    parentId: string | null = null,
+  ) => {
     const content = commentDraft.trim();
-    if (!content || !currentUserId || commentBusy) return;
+    if (!content || !currentUserId || commentBusy) return false;
     setCommentBusy(true);
     const authorName = viewerProfile?.full_name || "Flicks member";
     try {
@@ -482,8 +488,9 @@ export default function FriendWall({
           user_id: currentUserId,
           author: authorName,
           content,
+          parent_id: parentId,
         })
-        .select("id,user_id,author,content,created_at,parent_id")
+        .select("id,user_id,author,content,created_at,parent_id,is_hidden,hidden_by_name")
         .single();
       if (commentError) throw commentError;
 
@@ -495,6 +502,8 @@ export default function FriendWall({
         content: comment.content,
         createdAt: comment.created_at,
         parentId: comment.parent_id ?? null,
+        isHidden: false,
+        hiddenByName: null,
       };
       setPosts((previous) =>
         previous.map((post) =>
@@ -508,9 +517,11 @@ export default function FriendWall({
         ),
       );
       setCommentDraft("");
+      return true;
     } catch (commentError) {
       console.error("[FriendWall] comment insert failed:", commentError);
       toast.error("Your comment could not be posted. Please try again.");
+      return false;
     } finally {
       setCommentBusy(false);
     }
@@ -586,28 +597,48 @@ export default function FriendWall({
 
   const handleDeleteComment = async (postId: string, commentId: string) => {
     const postSnapshot = posts.find((post) => post.id === postId);
-    const commentSnapshot = postSnapshot?.comments?.find(
-      (comment) => comment.id === commentId,
-    );
     if (
       !postId ||
       !commentId ||
       !currentUserId
     ) return false;
-    const isTopLevel = commentSnapshot ? !commentSnapshot.parentId : false;
-    const reactionsSnapshot = commentReactions[commentId];
 
-    // Remove the row and update its count before awaiting the network.
+    // Replies cascade from their parent in the database, so drop the whole
+    // subtree locally too instead of leaving orphaned rows behind.
+    const postComments = postSnapshot?.comments ?? [];
+    const removedIds = new Set<string>([commentId]);
+    let grew = true;
+    while (grew) {
+      grew = false;
+      for (const comment of postComments) {
+        if (
+          comment.parentId &&
+          removedIds.has(comment.parentId) &&
+          !removedIds.has(comment.id)
+        ) {
+          removedIds.add(comment.id);
+          grew = true;
+        }
+      }
+    }
+    const removedComments = postComments.filter((comment) =>
+      removedIds.has(comment.id),
+    );
+    const removedReactions: Record<string, Record<string, string[]>> = {};
+    for (const id of removedIds) {
+      const reactions = commentReactions[id];
+      if (reactions) removedReactions[id] = reactions;
+    }
+
+    // Remove the rows and update the count before awaiting the network.
     setPosts((previous) =>
       previous.map((post) =>
         post.id === postId
           ? {
               ...post,
-              commentsCount: commentSnapshot && isTopLevel
-                ? Math.max(0, post.commentsCount - 1)
-                : post.commentsCount,
+              commentsCount: Math.max(0, post.commentsCount - removedIds.size),
               comments: (post.comments ?? []).filter(
-                (comment) => comment.id !== commentId,
+                (comment) => !removedIds.has(comment.id),
               ),
             }
           : post,
@@ -615,7 +646,7 @@ export default function FriendWall({
     );
     setCommentReactions((previous) => {
       const next = { ...previous };
-      delete next[commentId];
+      for (const id of removedIds) delete next[id];
       return next;
     });
 
@@ -634,32 +665,162 @@ export default function FriendWall({
       return true;
     } catch (error) {
       console.error("[FriendWall] comment delete failed:", error);
-      if (commentSnapshot) {
+      if (removedComments.length) {
         setPosts((previous) =>
           previous.map((post) => {
             if (post.id !== postId) return post;
             const comments = [...(post.comments ?? [])];
-            if (!comments.some((comment) => comment.id === commentId)) {
+            for (const removed of removedComments) {
+              if (comments.some((comment) => comment.id === removed.id)) continue;
               const insertAt = comments.findIndex(
-                (comment) => comment.createdAt > commentSnapshot.createdAt,
+                (comment) => comment.createdAt > removed.createdAt,
               );
-              comments.splice(insertAt < 0 ? comments.length : insertAt, 0, commentSnapshot);
+              comments.splice(insertAt < 0 ? comments.length : insertAt, 0, removed);
             }
             return {
               ...post,
-              commentsCount: isTopLevel ? post.commentsCount + 1 : post.commentsCount,
+              commentsCount: post.commentsCount + removedIds.size,
               comments,
             };
           }),
         );
       }
-      if (reactionsSnapshot) {
+      if (Object.keys(removedReactions).length) {
         setCommentReactions((previous) => ({
           ...previous,
-          [commentId]: reactionsSnapshot,
+          ...removedReactions,
         }));
       }
       toast.error("Your comment could not be deleted.");
+      return false;
+    }
+  };
+
+  const handleToggleCommentHidden = async (
+    postId: string,
+    commentId: string,
+    hidden: boolean,
+  ) => {
+    if (!currentUserId) return false;
+    const hiderName = viewerProfile?.full_name || "Flicks member";
+    const applyHidden = (value: boolean) =>
+      setPosts((previous) =>
+        previous.map((post) =>
+          post.id === postId
+            ? {
+                ...post,
+                comments: (post.comments ?? []).map((comment) =>
+                  comment.id === commentId
+                    ? {
+                        ...comment,
+                        isHidden: value,
+                        hiddenByName: value ? hiderName : null,
+                      }
+                    : comment,
+                ),
+              }
+            : post,
+        ),
+      );
+
+    applyHidden(hidden);
+    try {
+      const { data, error } = await supabase
+        .from("comments")
+        .update({
+          is_hidden: hidden,
+          hidden_by_id: hidden ? currentUserId : null,
+          hidden_by_name: hidden ? hiderName : null,
+        })
+        .eq("id", commentId)
+        .eq("post_id", postId)
+        .eq("user_id", currentUserId)
+        .select("id")
+        .maybeSingle();
+      if (error) throw error;
+      if (!data) throw new Error("Only your own comments can be hidden.");
+      toast.success(hidden ? "Comment hidden." : "Comment unhidden.");
+      return true;
+    } catch (error) {
+      console.error("[FriendWall] comment hide failed:", error);
+      applyHidden(!hidden);
+      toast.error("This comment could not be hidden.");
+      return false;
+    }
+  };
+
+  const handleReportComment = async (
+    postId: string,
+    comment: FriendWallCommentView,
+    reason: string,
+  ) => {
+    if (!currentUserId) {
+      toast.error("Please sign in to report a comment.");
+      return false;
+    }
+    try {
+      const { error } = await supabase.from("reports").insert({
+        reporter_id: currentUserId,
+        post_id: postId,
+        target_id: comment.userId || null,
+        reported_user_id: comment.userId || null,
+        type: "comment",
+        reason,
+        status: "pending",
+      });
+      if (error) throw error;
+      toast.success("Report submitted. Our team will review this comment.");
+      return true;
+    } catch (error) {
+      console.error("[FriendWall] comment report failed:", error);
+      toast.error("The report could not be submitted. Please try again.");
+      return false;
+    }
+  };
+
+  const handleBlockCommentAuthor = async (
+    authorId: string,
+    authorName: string,
+  ) => {
+    if (!currentUserId || !authorId || authorId === currentUserId) return false;
+    if (
+      !window.confirm(
+        `Block ${authorName}? You will no longer see their comments.`,
+      )
+    ) {
+      return false;
+    }
+    try {
+      const { error } = await supabase
+        .from("user_blocks")
+        .insert({ blocker_id: currentUserId, blocked_id: authorId });
+      if (
+        error &&
+        error.code !== "23505" &&
+        !/duplicate/i.test(error.message || "")
+      ) {
+        throw error;
+      }
+      setBlockedAuthorIds((previous) => [...new Set([...previous, authorId])]);
+      setPosts((previous) =>
+        previous.map((post) => {
+          const comments = post.comments ?? [];
+          const removed = comments.filter(
+            (comment) => comment.userId === authorId,
+          ).length;
+          if (!removed) return post;
+          return {
+            ...post,
+            commentsCount: Math.max(0, post.commentsCount - removed),
+            comments: comments.filter((comment) => comment.userId !== authorId),
+          };
+        }),
+      );
+      toast.success(`${authorName} blocked.`);
+      return true;
+    } catch (error) {
+      console.error("[FriendWall] comment author block failed:", error);
+      toast.error("This user could not be blocked. Please try again.");
       return false;
     }
   };
@@ -855,7 +1016,16 @@ export default function FriendWall({
           currentUserId={currentUserId}
           onClose={closePostDetail}
           onCommentDraftChange={setCommentDraft}
-          onSubmitComment={() => void handleSubmitComment(selectedPost.id)}
+          onSubmitComment={(parentId) =>
+            handleSubmitComment(selectedPost.id, parentId)
+          }
+          onToggleCommentHidden={(commentId, hidden) =>
+            handleToggleCommentHidden(selectedPost.id, commentId, hidden)
+          }
+          onReportComment={(comment, reason) =>
+            handleReportComment(selectedPost.id, comment, reason)
+          }
+          onBlockCommentAuthor={handleBlockCommentAuthor}
           onPostReact={(reactionType) =>
             void handleLike(selectedPost.id, reactionType)
           }

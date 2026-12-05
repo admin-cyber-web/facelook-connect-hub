@@ -46,6 +46,8 @@ export type FriendWallCommentView = {
   content: string;
   createdAt: string;
   parentId?: string | null;
+  isHidden?: boolean;
+  hiddenByName?: string | null;
 };
 
 export type FriendWallPostView = {
@@ -241,6 +243,10 @@ function SwipeableWallPost({
 }) {
   const [offset, setOffset] = useState(0);
   const [dragging, setDragging] = useState(false);
+  // The delete tray must only exist while the card is actually swiped open.
+  // Rendering it permanently left a tall crimson strip showing through the
+  // transparent video cards, behind the 3-dots button.
+  const trayVisible = offset < 0;
   const gesture = useRef({
     startX: 0,
     startY: 0,
@@ -302,19 +308,21 @@ function SwipeableWallPost({
       onTouchEnd={handleTouchEnd}
       onTouchCancel={handleTouchEnd}
     >
-      <button
-        type="button"
-        onClick={() => {
-          reset();
-          onDelete();
-        }}
-        aria-label="Delete post"
-        data-testid="button-swipe-delete-post"
-        className="absolute inset-y-0 right-0 flex w-[88px] flex-col items-center justify-center gap-1.5 rounded-[1.4rem] bg-rose-600 text-white transition-colors active:bg-rose-700"
-      >
-        <Trash2 size={20} aria-hidden="true" />
-        <span className="text-[10px] font-black uppercase tracking-[0.1em]">Delete</span>
-      </button>
+      {trayVisible && (
+        <button
+          type="button"
+          onClick={() => {
+            reset();
+            onDelete();
+          }}
+          aria-label="Delete post"
+          data-testid="button-swipe-delete-post"
+          className="absolute inset-y-0 right-0 flex h-full w-[88px] flex-col items-center justify-center gap-1.5 overflow-hidden rounded-[1.4rem] bg-rose-600 text-white transition-colors active:bg-rose-700"
+        >
+          <Trash2 size={20} aria-hidden="true" />
+          <span className="text-[10px] font-black uppercase tracking-[0.1em]">Delete</span>
+        </button>
+      )}
       <div
         className="relative"
         style={{
