@@ -80,6 +80,7 @@ import Header from "@/components/Header";
 import GolSlider from "@/components/GolSlider";
 import PullToRefresh from "@/components/PullToRefresh";
 import ShareVibeComposer from "@/components/ShareVibeComposer";
+import FameMediaEditor, { type EditorMusicSelection } from "@/components/FameMediaEditor";
 import { isAdminEmail } from "@/lib/adminConfig";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { lazyWithRetry } from "@/lib/lazyWithRetry";
@@ -2464,6 +2465,10 @@ const Index = ({ session, initialAdminOpen, isGuest = false }: { session: Sessio
   const [isUploading, setIsUploading] = useState(false);
   const [isPostOpen, setIsPostOpen] = useState(false);
   const [pendingFile, setPendingFile] = useState<File | null>(null);
+  // Photo chosen in the Fame Feed composer: it opens the media editor first and
+  // only reaches the caption screen after the editor's "Done".
+  const [pendingEditorFile, setPendingEditorFile] = useState<File | null>(null);
+  const [pendingEditorMusic, setPendingEditorMusic] = useState<EditorMusicSelection | null>(null);
   // Reason a video/photo pick failed, kept until media attaches again so the
   // composer can refuse to publish a caption-only post in its place.
   const [pendingMediaError, setPendingMediaError] = useState<string | null>(null);
@@ -4526,8 +4531,9 @@ const PersonalizationView = React.memo(({
                           openReelStudio(prepared);
                           return;
                         }
-                        setPendingFile(prepared);
-                        setIsPostOpen(true);
+                        // Photos go through Crop / Edit / Filters / Text / Music
+                        // before the dairy-notebook caption screen opens.
+                        setPendingEditorFile(prepared);
                       } catch (err: any) {
                         console.error("[Index] Selected media could not be attached:", err);
                         const message = mediaAttachmentError(err);
@@ -5585,17 +5591,36 @@ if (f === "Chat19") { setShowChat19(true); return; }
         )}
       </AnimatePresence>
 
+      <FameMediaEditor
+        isOpen={Boolean(pendingEditorFile)}
+        file={pendingEditorFile}
+        onClose={() => setPendingEditorFile(null)}
+        onDone={({ file: editedFile, music }) => {
+          setPendingEditorFile(null);
+          setPendingEditorMusic(music);
+          setPendingFile(editedFile);
+          setPendingMediaError(null);
+          setIsPostOpen(true);
+        }}
+      />
+
       <Suspense fallback={null}>
       <CreatePost
         isOpen={isPostOpen}
-        onClose={() => { setIsPostOpen(false); setPendingFile(null); }}
+        onClose={() => {
+          setIsPostOpen(false);
+          setPendingFile(null);
+          setPendingEditorMusic(null);
+        }}
         userProfile={profile}
         initialFile={pendingFile}
+        initialMusic={pendingEditorMusic}
         mediaError={pendingMediaError}
         onMediaErrorChange={setPendingMediaError}
         onReelSelected={(file) => {
           setIsPostOpen(false);
           setPendingFile(null);
+          setPendingEditorMusic(null);
           openReelStudio(file);
         }}
       />

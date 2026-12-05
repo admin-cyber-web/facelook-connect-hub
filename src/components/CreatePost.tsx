@@ -50,6 +50,13 @@ interface CreatePostProps {
   onClose: () => void;
   userProfile: any;
   initialFile?: File | null;
+  /** Music chosen in the media editor, pre-attached so this screen previews it. */
+  initialMusic?: {
+    id?: string | null;
+    title: string;
+    artist?: string | null;
+    audio_url?: string | null;
+  } | null;
   onReelSelected?: (file: File) => void;
   wallOwnerId?: string;
   wallOwnerName?: string;
@@ -99,6 +106,7 @@ const CreatePost = ({
   onClose,
   userProfile,
   initialFile,
+  initialMusic,
   onReelSelected,
   wallOwnerId,
   wallOwnerName,
@@ -390,6 +398,19 @@ const CreatePost = ({
       cancelled = true;
     };
   }, [initialFile]);
+
+  // Music picked in the media editor arrives with the edited photo so the
+  // caption screen shows it attached before publishing.
+  useEffect(() => {
+    if (!isOpen || !initialMusic?.audio_url) return;
+    setSelectedMusicTrack({
+      id: initialMusic.id || `editor-${initialMusic.title}`,
+      title: initialMusic.title,
+      artist: initialMusic.artist || "Editor pick",
+      audio_url: initialMusic.audio_url,
+    });
+    setMusicFile(null);
+  }, [initialMusic, isOpen]);
 
   useEffect(() => {
     return () => previewUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
