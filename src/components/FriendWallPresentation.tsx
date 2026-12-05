@@ -204,6 +204,12 @@ function WallPostCaption({
   content: string;
 }) {
   const [expanded, setExpanded] = useState(false);
+  // The opening line reads like a headline; the rest of the caption keeps its
+  // normal weight. Both live in the same paragraph so the 2-line clamp, the
+  // preserved line breaks and the More/Less toggle behave exactly as before.
+  const firstBreak = content.indexOf("\n");
+  const headline = firstBreak === -1 ? content : content.slice(0, firstBreak);
+  const remainder = firstBreak === -1 ? "" : content.slice(firstBreak);
   const isLong =
     content.length > CAPTION_CLAMP_LENGTH || content.split("\n").length > 2;
 
@@ -215,7 +221,10 @@ function WallPostCaption({
         }`}
         data-testid={`text-post-content-${postId}`}
       >
-        {content}
+        <span className="font-bold" data-testid={`text-post-headline-${postId}`}>
+          {headline}
+        </span>
+        {remainder}
       </p>
       {isLong && (
         <button
@@ -245,7 +254,14 @@ function SwipeableWallPost({
   children: ReactNode;
 }) {
   const [offset, setOffset] = useState(0);
+  // Dragging only turns on once the gesture is clearly horizontal. Doing it on
+  // touchstart promoted a transform layer on every card a finger touched and
+  // made the timeline stutter while scrolling vertically.
   const [dragging, setDragging] = useState(false);
+  // Keeps the transform alive while the card animates back, then drops the
+  // layer so idle cards are never promoted.
+  const [settling, setSettling] = useState(false);
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // The delete tray must only exist while the card is actually swiped open.
   // Rendering it permanently left a tall crimson strip showing through the
   // transparent video cards, behind the 3-dots button.
@@ -258,15 +274,31 @@ function SwipeableWallPost({
     didSwipe: false,
   });
 
+  useEffect(
+    () => () => {
+      if (settleTimer.current) clearTimeout(settleTimer.current);
+    },
+    [],
+  );
+
   if (!canDelete) return <>{children}</>;
 
   const reset = () => {
+    if (settleTimer.current) {
+      clearTimeout(settleTimer.current);
+      settleTimer.current = null;
+    }
     setDragging(false);
+    setSettling(false);
     setOffset(0);
   };
 
   const handleTouchStart = (event: React.TouchEvent<HTMLDivElement>) => {
     if (event.touches.length !== 1) return;
+    if (settleTimer.current) {
+      clearTimeout(settleTimer.current);
+      settleTimer.current = null;
+    }
     gesture.current = {
       startX: event.touches[0].clientX,
       startY: event.touches[0].clientY,
@@ -274,7 +306,6 @@ function SwipeableWallPost({
       active: true,
       didSwipe: false,
     };
-    setDragging(true);
   };
 
   const handleTouchMove = (event: React.TouchEvent<HTMLDivElement>) => {
@@ -284,6 +315,7 @@ function SwipeableWallPost({
     if (!gesture.current.locked) {
       if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
       gesture.current.locked = Math.abs(dx) > Math.abs(dy) ? "h" : "v";
+      if (gesture.current.locked === "h") setDragging(true);
     }
     if (gesture.current.locked !== "h") return;
     if (Math.abs(dx) > 10) gesture.current.didSwipe = true;
@@ -295,11 +327,15 @@ function SwipeableWallPost({
     const wasHorizontal = gesture.current.locked === "h";
     gesture.current.active = false;
     setDragging(false);
+    if (!wasHorizontal) return;
     setOffset((current) =>
-      wasHorizontal && current < -SWIPE_DELETE_WIDTH / 2
-        ? -SWIPE_DELETE_WIDTH
-        : 0,
+      current < -SWIPE_DELETE_WIDTH / 2 ? -SWIPE_DELETE_WIDTH : 0,
     );
+    setSettling(true);
+    settleTimer.current = setTimeout(() => {
+      settleTimer.current = null;
+      setSettling(false);
+    }, 190);
   };
 
   return (
@@ -329,10 +365,11 @@ function SwipeableWallPost({
       <div
         className="relative"
         style={
-          // Only transform while the card is actually moving. A permanent
-          // transform layer made Android WebView paint bleeding wall videos
-          // as a black rectangle while their audio kept playing.
-          !bleed || offset !== 0 || dragging
+          // Only transform while the card is actually moving (or snapping
+          // back). A permanent transform layer made Android WebView paint
+          // bleeding wall videos as a black rectangle while their audio kept
+          // playing, and it also made vertical scrolling stutter.
+          offset !== 0 || dragging || settling
             ? {
                 transform: `translateX(${offset}px)`,
                 transition: dragging ? "none" : "transform 170ms ease-out",
@@ -494,15 +531,25 @@ function WallPost({
       {hasMedia && (
         <div
           className={`profile-nav-post-media relative ${
-            video
-              ? // Mobile: pull out of the section gutter by the exact same
-                // amount on both sides so the video is flush left AND right.
-                // No left/translate trick: the width always matches the
-                // negative margins, and a transform layer is what made
-                // Android WebView render the video as a black box.
-                "-mx-4 w-[calc(100%+2rem)] sm:-mx-5 sm:w-[calc(100%+2.5rem)]"
-              : "px-3 pb-3 sm:px-4"
+            video ? "" : "px-3 pb-3 sm:px-4"
           }`}
+          style={
+            video
+              ? {
+                  // Pull out of the section gutter by exactly that gutter on
+                  // both sides, so the video is flush with the card edges with
+                  // no left or right gap. The gutter is a variable because the
+                  // themed profile CSS clamps it (and uses 15px on phones), so
+                  // hard-coded negative margins could never match it. No
+                  // transform is used: Android WebView painted transformed
+                  // videos as a black stage.
+                  marginLeft: "calc(var(--wall-gutter, 1rem) * -1)",
+                  marginRight: "calc(var(--wall-gutter, 1rem) * -1)",
+                  width: "calc(100% + var(--wall-gutter, 1rem) * 2)",
+                  maxWidth: "none",
+                }
+              : undefined
+          }
         >
           {video ? (
             isWaitingForBunny ? (
@@ -751,7 +798,7 @@ export default function FriendWallPresentation({
   return (
     <section
       aria-label={`${friendName}'s wall`}
-      className="profile-nav-wall-section px-4 pb-7 pt-6 sm:px-5"
+      className="profile-nav-wall-section px-4 pb-7 pt-6 [--wall-gutter:1rem] sm:px-5 sm:[--wall-gutter:1.25rem]"
       data-testid="section-friend-wall"
     >
       <div className="mb-4 flex items-end justify-between gap-3">

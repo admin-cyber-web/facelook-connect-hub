@@ -72,6 +72,12 @@ export default function AutoPlayMutedVideo({
   const [showUnmuteOverlay, setShowUnmuteOverlay] = useState(false);
   const [isInViewport, setIsInViewport] = useState(false);
   const [isNearViewport, setIsNearViewport] = useState(false);
+  // Playback state lives in refs: React state changes must never tear down
+  // the observers or re-issue play() while the user is scrolling.
+  const isVisibleRef = useRef(false);
+  const mutedRef = useRef(true);
+  const playbackEnabledRef = useRef(playbackEnabled);
+  playbackEnabledRef.current = playbackEnabled;
   const isHls = isHlsUrl(src);
   const hls = useHlsVideo(
     ref,
@@ -85,6 +91,42 @@ export default function AutoPlayMutedVideo({
     onPlaybackError?.(hls.error);
   }, [hls.error, onPlaybackError]);
 
+  // Single imperative playback path: every observer callback, visibility
+  // change and prop update goes through here, so a tile can never end up
+  // playing and paused at the same time while the user scrolls.
+  const syncPlayback = useCallback(() => {
+    const video = ref.current;
+    if (!video) return;
+    const shouldPlay =
+      isVisibleRef.current && playbackEnabledRef.current && !document.hidden;
+    const audio = autoplayWithSound ? profileAudioRef.current : null;
+    if (audio) {
+      audio.setVideoVisible(video, shouldPlay);
+      return;
+    }
+    if (!shouldPlay) {
+      if (!video.paused) video.pause();
+      video.muted = true;
+      return;
+    }
+    video.muted = mutedRef.current;
+    // Already running: calling play() again restarts the decoder pipeline on
+    // some Android WebViews and shows up as stutter during scroll.
+    if (!video.paused) return;
+    playVideoWithMutedFallback(video, () => {
+      if (
+        !isVisibleRef.current ||
+        !playbackEnabledRef.current ||
+        ref.current !== video
+      ) {
+        return false;
+      }
+      mutedRef.current = true;
+      setIsMuted(true);
+      setShowUnmuteOverlay(true);
+    });
+  }, [autoplayWithSound]);
+
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -92,46 +134,40 @@ export default function AutoPlayMutedVideo({
     const unregister = audio?.registerVideo(el);
     if (!audio) {
       el.muted = true;
+      mutedRef.current = true;
       setIsMuted(true);
     } else {
-      el.muted = !audio.soundEnabled;
-      setIsMuted(!audio.soundEnabled);
+      const nextMuted = !audio.soundEnabled;
+      el.muted = nextMuted;
+      mutedRef.current = nextMuted;
+      setIsMuted(nextMuted);
     }
-    let isInViewport = false;
-    const syncPlayback = () => {
-      const video = ref.current;
-      if (!video) return;
-      const shouldPlay = isInViewport && playbackEnabled && !document.hidden;
-      const activeAudio = autoplayWithSound ? profileAudioRef.current : null;
-      if (activeAudio) {
-        activeAudio.setVideoVisible(video, shouldPlay);
-        return;
-      }
-      if (!shouldPlay) {
-        video.pause();
-        video.muted = true;
-        return;
-      }
-      video.muted = isMuted;
-      playVideoWithMutedFallback(video, () => {
-        if (!isInViewport || !playbackEnabled || ref.current !== video) return false;
-        setIsMuted(true);
-        setShowUnmuteOverlay(true);
-      });
-    };
+    isVisibleRef.current = false;
+    setIsInViewport(false);
+
+    const playThreshold = visibilityThreshold;
+    const pauseThreshold = visibilityThreshold * 0.4;
     const io = new IntersectionObserver(
       (entries) => {
         const entry = entries[0];
         if (!entry) return;
+        const ratio = entry.isIntersecting ? entry.intersectionRatio : 0;
+        // Hysteresis: start once a tile is mostly visible, but keep it
+        // running until it is nearly gone. A single threshold made tiles
+        // toggle play/pause around the boundary while scrolling.
         const visible =
-          entry.isIntersecting &&
-          entry.intersectionRatio >= visibilityThreshold;
-        isInViewport = visible;
+          ratio >= playThreshold
+            ? true
+            : ratio < pauseThreshold
+              ? false
+              : isVisibleRef.current;
+        if (visible === isVisibleRef.current) return;
+        isVisibleRef.current = visible;
         setIsInViewport(visible);
         onVisibilityChange?.(visible);
         syncPlayback();
       },
-      { threshold: [0, visibilityThreshold] },
+      { threshold: [0, pauseThreshold, playThreshold] },
     );
     const preloadObserver = new IntersectionObserver(
       ([entry]) => setIsNearViewport(Boolean(entry?.isIntersecting)),
@@ -145,6 +181,7 @@ export default function AutoPlayMutedVideo({
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       io.disconnect();
       preloadObserver.disconnect();
+      isVisibleRef.current = false;
       onVisibilityChange?.(false);
       if (unregister) {
         unregister();
@@ -156,11 +193,16 @@ export default function AutoPlayMutedVideo({
   }, [
     src,
     autoplayWithSound,
-    isMuted,
-    playbackEnabled,
     visibilityThreshold,
+    syncPlayback,
     onVisibilityChange,
   ]);
+
+  // Opening the reels viewer pauses timeline playback; closing it resumes.
+  // This only syncs playback instead of rebuilding the observers above.
+  useEffect(() => {
+    syncPlayback();
+  }, [playbackEnabled, syncPlayback]);
 
   const handleError = useCallback(
     (e: SyntheticEvent<HTMLVideoElement>) => {
@@ -217,10 +259,12 @@ export default function AutoPlayMutedVideo({
             }
             if (video) {
               video.muted = false;
+              mutedRef.current = false;
               setIsMuted(false);
               setShowUnmuteOverlay(false);
               playVideoWithMutedFallback(video, () => {
-                if (ref.current !== video || !isInViewport) return false;
+                if (ref.current !== video || !isVisibleRef.current) return false;
+                mutedRef.current = true;
                 setIsMuted(true);
                 setShowUnmuteOverlay(true);
               });
@@ -248,7 +292,6 @@ export default function AutoPlayMutedVideo({
         playsInline
         crossOrigin="anonymous"
         preload={preload === "none" ? "none" : isNearViewport ? "auto" : preload}
-        autoPlay={isInViewport && playbackEnabled}
         {...{
           "webkit-playsinline": "true",
           "x5-playsinline": "true",

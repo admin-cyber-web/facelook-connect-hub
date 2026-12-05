@@ -1381,8 +1381,15 @@
   color: #6f5c5d;
 }
 
+/* One gutter value for the wall: the section pads by it and full-bleed
+   video cards pull out by exactly the same amount, so a video is flush with
+   both card edges instead of matching a hard-coded Tailwind margin. */
+.profile-nav-page .profile-nav-wall {
+  --wall-gutter: clamp(16px, 3vw, 44px);
+}
+
 .profile-nav-page .profile-nav-wall [data-testid="section-friend-wall"] {
-  padding: 22px clamp(16px, 3vw, 44px) 12px;
+  padding: 22px var(--wall-gutter) 12px;
 }
 
 .profile-nav-page .profile-nav-wall [data-testid="section-friend-wall"] h3 {
@@ -1423,11 +1430,15 @@
 
 .profile-nav-page .profile-nav-wall [data-testid="list-friend-wall-posts"] {
   display: grid;
+  /* A single minmax(0, 1fr) track keeps every card exactly as wide as the
+     wall, so a full-bleed child cannot stretch the track and shift the list. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 0 !important;
 }
 
 .profile-nav-page .profile-nav-wall [data-testid^="card-wall-post-"] {
   width: 100%;
+  min-width: 0;
   border: 0;
   border-top: 1px solid rgba(128, 0, 32, 0.12);
   border-radius: 0;
@@ -1582,9 +1593,8 @@
     flex-basis: 145px;
   }
 
-  .profile-nav-page .profile-nav-wall [data-testid="section-friend-wall"] {
-    padding-right: 15px;
-    padding-left: 15px;
+  .profile-nav-page .profile-nav-wall {
+    --wall-gutter: 15px;
   }
 
   .profile-nav-page .profile-nav-wall .profile-nav-post-stats {

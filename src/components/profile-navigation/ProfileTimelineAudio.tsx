@@ -69,7 +69,13 @@ export function ProfileTimelineAudioProvider({
         other.muted = true;
       }
 
-      video.muted = !soundEnabledRef.current;
+      const targetMuted = !soundEnabledRef.current;
+      // Already playing with the right audio state: re-issuing play() on every
+      // scroll callback restarts the decoder on some Android WebViews, which
+      // shows up as stutter while scrolling the timeline.
+      if (!video.paused && video.muted === targetMuted) return;
+
+      video.muted = targetMuted;
       playVideoWithMutedFallback(video, () => {
         if (!visibleVideos.current.get(video) || !soundEnabledRef.current) return false;
         setNeedsGesture(true);
