@@ -449,8 +449,20 @@ export function getPostVibeAudioUrl(post: unknown, selection?: VibeSelection): s
   const row = post && typeof post === "object" ? (post as Record<string, unknown>) : {};
   const metadata = objectMetadata(row.metadata);
   const resolvedVibe = selection ?? resolvePostVibe(post);
-  const customUrl = metadata.vibe_audio_url;
-  if (typeof customUrl === "string" && /^https?:\/\//i.test(customUrl)) return customUrl;
+  // Prefer the dedicated column (canonical for Reels/attached songs), then the
+  // metadata fallbacks, then the vibe library track.
+  const candidates = [
+    row.audio_url,
+    row.music_track_url,
+    metadata.audio_url,
+    metadata.music_track_url,
+    metadata.vibe_audio_url,
+  ];
+  for (const candidate of candidates) {
+    if (typeof candidate === "string" && /^https?:\/\//i.test(candidate)) {
+      return candidate;
+    }
+  }
   if (!resolvedVibe.primary) return null;
   return resolvedVibe.primary.audioUrl || null;
 }

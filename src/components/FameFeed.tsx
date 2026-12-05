@@ -3811,21 +3811,34 @@ const SingleReelBlock = ({
           aria-label={audioNeedsGesture ? "Play selected background audio" : muted ? "Unmute video" : "Mute video"}
           title={audioNeedsGesture ? "Tap to play selected background audio" : undefined}
           onClick={() => {
-            if (hasBackgroundAudio && audioNeedsGesture && !muted && audioRef.current) {
-              const audio = audioRef.current;
-              audio.muted = false;
-              audio.volume = 1;
-              void audio.play().then(() => setAudioNeedsGesture(false)).catch(() => setAudioNeedsGesture(true));
-              return;
-            }
-            const nextMuted = !muted;
+            const audio = audioRef.current;
+            // If the attached song is paused (blocked autoplay, scroll pause,
+            // fresh mount) the tap must start it — never mute on the first tap.
+            const wantsPlayback =
+              hasBackgroundAudio &&
+              (muted || audioNeedsGesture || !audio || audio.paused || audio.ended);
+            const nextMuted = wantsPlayback ? false : !muted;
+            // Keep the shared scroll/gesture retry in sync synchronously so it
+            // cannot re-mute the song in the same gesture.
+            playbackSettingsRef.current = {
+              ...playbackSettingsRef.current,
+              muted: nextMuted,
+            };
             setMuted(nextMuted);
             if (ref.current) ref.current.muted = hasBackgroundAudio || nextMuted;
-            if (audioRef.current) audioRef.current.muted = nextMuted;
-            if (hasBackgroundAudio && !nextMuted && audioRef.current) {
-              const audio = audioRef.current;
+            if (audio) {
+              audio.muted = nextMuted;
               audio.volume = 1;
-              void audio.play().then(() => setAudioNeedsGesture(false)).catch(() => setAudioNeedsGesture(true));
+              if (hasBackgroundAudio && !nextMuted) {
+                try {
+                  void audio
+                    .play()
+                    .then(() => setAudioNeedsGesture(false))
+                    .catch(() => setAudioNeedsGesture(true));
+                } catch {
+                  setAudioNeedsGesture(true);
+                }
+              }
             }
           }}
           className="absolute top-4 right-4 z-20 p-2 bg-black/75 rounded-full border border-white/10"
@@ -5776,7 +5789,7 @@ const [editingFeedComment, setEditingFeedComment] = useState<{
       let res = await supabase
         .from("posts")
         .select(
-          "id, author, author_id, content, media_url, image_url, image_urls, type, likes_count, comments_count, created_at, metadata, cover_url, views_count, shares_count, visibility, meta_title, meta_description, author_profile:profiles!posts_author_id_fkey(avatar_url, full_name, is_verified, is_private_mode, last_seen, is_official_creator, state, district, city)",
+          "id, author, author_id, content, media_url, audio_url, image_url, image_urls, type, likes_count, comments_count, created_at, metadata, cover_url, views_count, shares_count, visibility, meta_title, meta_description, author_profile:profiles!posts_author_id_fkey(avatar_url, full_name, is_verified, is_private_mode, last_seen, is_official_creator, state, district, city)",
         )
         .order("created_at", { ascending: false })
         .range(from, to);
@@ -5789,7 +5802,7 @@ const [editingFeedComment, setEditingFeedComment] = useState<{
         res = await supabase
           .from("posts")
           .select(
-            "id, author, author_id, content, media_url, image_url, image_urls, type, likes_count, comments_count, created_at, metadata, cover_url, views_count, shares_count, visibility, meta_title, meta_description, author_profile:profiles(avatar_url, full_name, is_verified, is_private_mode, last_seen, is_official_creator, state, district, city)",
+            "id, author, author_id, content, media_url, audio_url, image_url, image_urls, type, likes_count, comments_count, created_at, metadata, cover_url, views_count, shares_count, visibility, meta_title, meta_description, author_profile:profiles(avatar_url, full_name, is_verified, is_private_mode, last_seen, is_official_creator, state, district, city)",
           )
           .order("created_at", { ascending: false })
           .range(from, to);

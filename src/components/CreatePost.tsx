@@ -826,8 +826,12 @@ const CreatePost = ({
         }
       }
 
-      const canAttachComposerAudio =
-        publishScene || files.some((file) => getMediaKind(file) === "image");
+      // A song picked in the composer (or the media editor) belongs to the
+      // post regardless of whether the post media is a photo or a video.
+      // Restricting this to photos silently dropped video background tracks.
+      const canAttachComposerAudio = Boolean(
+        publishScene || files.length > 0 || selectedMusicTrack?.audio_url || musicFile,
+      );
       let selectedAudioUrl = canAttachComposerAudio ? selectedMusicTrack?.audio_url || null : null;
       if (canAttachComposerAudio && musicFile) {
         setLoadingMsg("Uploading background audio…");
@@ -915,6 +919,7 @@ const CreatePost = ({
         ...(wallOwnerId ? { wall_owner_id: wallOwnerId } : {}),
         content: cleanContent,
         media_url: finalMediaUrl,
+        ...(selectedAudioUrl ? { audio_url: selectedAudioUrl } : {}),
         image_urls: imageUrls.length ? imageUrls : null,
         author: authorName,
         type: mediaType,
