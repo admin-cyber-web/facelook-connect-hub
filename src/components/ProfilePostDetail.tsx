@@ -6,7 +6,6 @@ import {
   Heart,
   Loader2,
   MessageCircle,
-  MoreHorizontal,
   Send,
   X,
 } from "lucide-react";
@@ -18,22 +17,21 @@ import type {
   FriendWallPostView,
 } from "./FriendWallPresentation";
 
-const REACTION_TYPE_BY_EMOJI: Record<string, string> = {
-  "👍": "like",
-  "❤️": "love",
-  "😂": "haha",
-  "🔥": "fire",
-  "😮": "wow",
-};
+const POST_REACTIONS = [
+  { type: "like", emoji: "👍", label: "Like" },
+  { type: "fire", emoji: "🔥", label: "Fire" },
+  { type: "haha", emoji: "😂", label: "Haha" },
+  { type: "wow", emoji: "😮", label: "Wow" },
+  { type: "sad", emoji: "😢", label: "Sad" },
+  { type: "angry", emoji: "😠", label: "Angry" },
+];
 
 const reactionEmoji = (reactionType?: string | null) => {
-  switch (reactionType) {
-    case "love": return "❤️";
-    case "haha": return "😂";
-    case "fire": return "🔥";
-    case "wow": return "😮";
-    default: return "👍";
-  }
+  if (reactionType === "love") return "❤️";
+  return (
+    POST_REACTIONS.find((reaction) => reaction.type === reactionType)?.emoji ??
+    "👍"
+  );
 };
 
 function formatDetailDate(value: string) {
@@ -115,6 +113,8 @@ export default function ProfilePostDetail({
   } | null>(null);
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressStart = useRef({ x: 0, y: 0 });
+  const postLongPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const postLongPressFired = useRef(false);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -260,7 +260,7 @@ export default function ProfilePostDetail({
                   autoplayWithSound
                   preload="auto"
                   passThroughClicks={false}
-                  className="max-h-[65vh] w-full rounded-xl bg-black object-contain"
+                  className="max-h-[65vh] w-full rounded-xl object-contain"
                   aria-label={`Video shared by ${post.authorName}`}
                 />
               ) : (
@@ -287,38 +287,84 @@ export default function ProfilePostDetail({
               <span>{post.likesCount} {post.likesCount === 1 ? "reaction" : "reactions"}</span>
               <span>{post.commentsCount} {post.commentsCount === 1 ? "comment" : "comments"}</span>
             </div>
-            <div className="relative flex justify-center py-2">
+            <div
+              className="relative flex justify-center py-2"
+              data-reaction-surface="profile-post"
+            >
               <button
                 type="button"
-                onClick={() => onPostReact(post.likedByCurrentUser ? post.reactionType || "like" : "like")}
+                onPointerDown={() => {
+                  if (postLongPressTimer.current) {
+                    clearTimeout(postLongPressTimer.current);
+                  }
+                  postLongPressFired.current = false;
+                  postLongPressTimer.current = setTimeout(() => {
+                    postLongPressFired.current = true;
+                    setReactionPickerOpen(true);
+                  }, 450);
+                }}
+                onPointerUp={() => {
+                  if (postLongPressTimer.current) {
+                    clearTimeout(postLongPressTimer.current);
+                    postLongPressTimer.current = null;
+                  }
+                }}
+                onPointerLeave={() => {
+                  if (postLongPressTimer.current) {
+                    clearTimeout(postLongPressTimer.current);
+                    postLongPressTimer.current = null;
+                  }
+                }}
+                onContextMenu={(event) => {
+                  event.preventDefault();
+                  setReactionPickerOpen(true);
+                }}
+                onClick={() => {
+                  if (postLongPressFired.current) {
+                    postLongPressFired.current = false;
+                    return;
+                  }
+                  if (reactionPickerOpen) {
+                    setReactionPickerOpen(false);
+                    return;
+                  }
+                  onPostReact(
+                    post.likedByCurrentUser
+                      ? post.reactionType || "like"
+                      : "like",
+                  );
+                }}
                 aria-pressed={post.likedByCurrentUser}
+                aria-label="React to this post. Long press for more reactions."
+                aria-expanded={reactionPickerOpen}
                 className={`inline-flex min-h-10 items-center gap-2 rounded-xl px-4 text-xs font-extrabold transition-colors hover:bg-[#800020]/[0.06] ${post.likedByCurrentUser ? "text-[#800020]" : "text-[#756365]"}`}
               >
                 {post.likedByCurrentUser ? reactionEmoji(post.reactionType) : <Heart size={16} />}
                 {post.likedByCurrentUser ? "Reacted" : "Like"}
-              </button>
-              <button
-                type="button"
-                onClick={() => setReactionPickerOpen((open) => !open)}
-                data-reaction-surface="profile-post"
-                aria-label="Choose a reaction"
-                className="ml-1 rounded-lg px-2 text-[#756365] hover:bg-[#800020]/[0.06]"
-              >
-                <MoreHorizontal size={18} />
               </button>
               {reactionPickerOpen && (
                 <div
                   className="absolute bottom-full left-1/2 z-30 mb-1 -translate-x-1/2"
                   data-reaction-surface="profile-post"
                 >
-                  <ReactionBar
-                    onReact={(emoji) => {
-                      const type = REACTION_TYPE_BY_EMOJI[emoji];
-                      if (type) onPostReact(type);
-                      setReactionPickerOpen(false);
-                    }}
-                    onClose={() => setReactionPickerOpen(false)}
-                  />
+                  <div className="flex items-center gap-0.5 rounded-full border border-[#800020]/15 bg-white px-2 py-1.5 shadow-2xl">
+                    {POST_REACTIONS.map((reaction) => (
+                      <button
+                        key={reaction.type}
+                        type="button"
+                        onClick={() => {
+                          postLongPressFired.current = false;
+                          onPostReact(reaction.type);
+                          setReactionPickerOpen(false);
+                        }}
+                        title={reaction.label}
+                        aria-label={reaction.label}
+                        className="px-1 text-[22px] leading-none transition-transform hover:-translate-y-1 hover:scale-125 active:scale-95"
+                      >
+                        {reaction.emoji}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               )}
             </div>

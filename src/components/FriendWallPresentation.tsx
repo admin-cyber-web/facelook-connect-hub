@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import {
-  ChevronDown,
   Clock3,
   Heart,
   Image as ImageIcon,
@@ -9,6 +9,7 @@ import {
   PenLine,
   RotateCw,
   Share2,
+  Trash2,
   Video,
 } from "lucide-react";
 import AutoPlayMutedVideo from "@/components/AutoPlayMutedVideo";
@@ -17,15 +18,26 @@ import BunnyCreatorProcessingOverlay from "@/components/BunnyCreatorProcessingOv
 import ProfilePostActions from "./ProfilePostActions";
 import SavePostButton from "./SavePostButton";
 import { getBunnyVideoThumbnailUrl, useBunnyVideoStatus } from "@/hooks/useBunnyVideoStatus";
-import { ReactionBar, useDismissableReactionPicker } from "./ReactionBar";
+import { useDismissableReactionPicker } from "./ReactionBar";
 
-const REACTION_TYPE_BY_EMOJI: Record<string, string> = {
-  "👍": "like",
-  "❤️": "love",
-  "😂": "haha",
-  "🔥": "fire",
-  "😮": "wow",
+// Same reaction set as the main FameFeed post card.
+const WALL_REACTIONS = [
+  { type: "like", emoji: "👍", label: "Like" },
+  { type: "fire", emoji: "🔥", label: "Fire" },
+  { type: "haha", emoji: "😂", label: "Haha" },
+  { type: "wow", emoji: "😮", label: "Wow" },
+  { type: "sad", emoji: "😢", label: "Sad" },
+  { type: "angry", emoji: "😠", label: "Angry" },
+];
+
+const reactionEmojiFor = (type?: string | null) => {
+  if (type === "love") return "❤️";
+  return WALL_REACTIONS.find((reaction) => reaction.type === type)?.emoji ?? "👍";
 };
+
+const CAPTION_CLAMP_LENGTH = 90;
+const SWIPE_DELETE_WIDTH = 88;
+const LONG_PRESS_MS = 450;
 
 export type FriendWallCommentView = {
   id: string;
@@ -68,6 +80,8 @@ export type FriendWallPresentationProps = {
   error: string | null;
   likeBusyPostId?: string | null;
   currentUserId: string;
+  blockedAuthorIds?: string[];
+  friendAuthorIds?: string[];
   onOpenComposer: () => void;
   isOwnProfile?: boolean;
   onCreateHook?: () => void;
@@ -75,6 +89,9 @@ export type FriendWallPresentationProps = {
   onShare: (postId: string) => void;
   onPostEdited: (postId: string, content: string) => void;
   onPostDeleted: (postId: string) => void;
+  onDeletePost: (postId: string) => void;
+  onAuthorBlockChange?: (authorId: string, blocked: boolean) => void;
+  onAuthorUnfriend?: (authorId: string) => void;
   onOpenPostDetail: (postId: string) => void;
   onVideoReady: (postId: string) => void;
   onRetry: () => void;
@@ -177,10 +194,154 @@ function PostSkeleton({ index }: { index: number }) {
   );
 }
 
+function WallPostCaption({
+  postId,
+  content,
+}: {
+  postId: string;
+  content: string;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const isLong =
+    content.length > CAPTION_CLAMP_LENGTH || content.split("\n").length > 2;
+
+  return (
+    <div className="px-4 pb-4 sm:px-5">
+      <p
+        className={`whitespace-pre-wrap break-words text-[13px] leading-[1.7] text-violet-50/80 sm:text-sm ${
+          !expanded && isLong ? "line-clamp-2" : ""
+        }`}
+        data-testid={`text-post-content-${postId}`}
+      >
+        {content}
+      </p>
+      {isLong && (
+        <button
+          type="button"
+          onClick={() => setExpanded((current) => !current)}
+          aria-expanded={expanded}
+          className="mt-0.5 min-h-6 text-[11px] font-extrabold uppercase tracking-[0.08em] text-cyan-200/80 transition-colors hover:text-cyan-100"
+          data-testid={`button-caption-toggle-${postId}`}
+        >
+          {expanded ? "Less" : "More"}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function SwipeableWallPost({
+  canDelete,
+  onDelete,
+  children,
+}: {
+  canDelete: boolean;
+  onDelete: () => void;
+  children: ReactNode;
+}) {
+  const [offset, setOffset] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const gesture = useRef({
+    startX: 0,
+    startY: 0,
+    locked: null as "h" | "v" | null,
+    active: false,
+    didSwipe: false,
+  });
+
+  if (!canDelete) return <>{children}</>;
+
+  const reset = () => {
+    setDragging(false);
+    setOffset(0);
+  };
+
+  const handleTouchStart = (event: React.TouchEvent<HTMLDivElement>) => {
+    if (event.touches.length !== 1) return;
+    gesture.current = {
+      startX: event.touches[0].clientX,
+      startY: event.touches[0].clientY,
+      locked: null,
+      active: true,
+      didSwipe: false,
+    };
+    setDragging(true);
+  };
+
+  const handleTouchMove = (event: React.TouchEvent<HTMLDivElement>) => {
+    if (!gesture.current.active || event.touches.length !== 1) return;
+    const dx = event.touches[0].clientX - gesture.current.startX;
+    const dy = event.touches[0].clientY - gesture.current.startY;
+    if (!gesture.current.locked) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      gesture.current.locked = Math.abs(dx) > Math.abs(dy) ? "h" : "v";
+    }
+    if (gesture.current.locked !== "h") return;
+    if (Math.abs(dx) > 10) gesture.current.didSwipe = true;
+    setOffset(Math.max(-SWIPE_DELETE_WIDTH, Math.min(0, dx)));
+  };
+
+  const handleTouchEnd = () => {
+    if (!gesture.current.active) return;
+    const wasHorizontal = gesture.current.locked === "h";
+    gesture.current.active = false;
+    setDragging(false);
+    setOffset((current) =>
+      wasHorizontal && current < -SWIPE_DELETE_WIDTH / 2
+        ? -SWIPE_DELETE_WIDTH
+        : 0,
+    );
+  };
+
+  return (
+    <div
+      className="relative overflow-hidden rounded-[1.4rem]"
+      style={{ touchAction: "pan-y" }}
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+      onTouchCancel={handleTouchEnd}
+    >
+      <button
+        type="button"
+        onClick={() => {
+          reset();
+          onDelete();
+        }}
+        aria-label="Delete post"
+        data-testid="button-swipe-delete-post"
+        className="absolute inset-y-0 right-0 flex w-[88px] flex-col items-center justify-center gap-1.5 rounded-[1.4rem] bg-rose-600 text-white transition-colors active:bg-rose-700"
+      >
+        <Trash2 size={20} aria-hidden="true" />
+        <span className="text-[10px] font-black uppercase tracking-[0.1em]">Delete</span>
+      </button>
+      <div
+        className="relative"
+        style={{
+          transform: `translateX(${offset}px)`,
+          transition: dragging ? "none" : "transform 170ms ease-out",
+        }}
+        onClickCapture={(event) => {
+          // A swipe must not also open the post; the next tap just closes it.
+          if (!gesture.current.didSwipe) return;
+          gesture.current.didSwipe = false;
+          event.stopPropagation();
+          event.preventDefault();
+          reset();
+        }}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
 function WallPost({
   post,
   likeBusy,
   currentUserId,
+  blockedAuthorIds = [],
+  friendAuthorIds = [],
   onLike,
   onShare,
   onPostEdited,
@@ -189,10 +350,14 @@ function WallPost({
   onOpenReel,
   playbackEnabled,
   onVideoReady,
+  onAuthorBlockChange,
+  onAuthorUnfriend,
 }: {
   post: FriendWallPostView;
   likeBusy: boolean;
   currentUserId: string;
+  blockedAuthorIds?: string[];
+  friendAuthorIds?: string[];
   onLike: (postId: string, reactionType?: string) => void;
   onShare: (postId: string) => void;
   onPostEdited: (postId: string, content: string) => void;
@@ -201,13 +366,34 @@ function WallPost({
   onOpenReel: (postId: string) => void;
   playbackEnabled: boolean;
   onVideoReady: (postId: string) => void;
+  onAuthorBlockChange?: (authorId: string, blocked: boolean) => void;
+  onAuthorUnfriend?: (authorId: string) => void;
 }) {
   const [reactionPickerOpen, setReactionPickerOpen] = useState(false);
+  const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const longPressFired = useRef(false);
   useDismissableReactionPicker(
     reactionPickerOpen,
     () => setReactionPickerOpen(false),
     "friend-wall-post",
   );
+
+  const clearLongPress = () => {
+    if (!longPressTimer.current) return;
+    clearTimeout(longPressTimer.current);
+    longPressTimer.current = null;
+  };
+
+  const startLongPress = () => {
+    clearLongPress();
+    longPressFired.current = false;
+    longPressTimer.current = setTimeout(() => {
+      longPressFired.current = true;
+      setReactionPickerOpen(true);
+    }, LONG_PRESS_MS);
+  };
+
+  useEffect(() => clearLongPress, []);
   const created = formatDate(post.createdAt);
   const video = isVideoPost(post);
   const videoUrl = post.videoUrl || post.mediaUrl;
@@ -273,19 +459,18 @@ function WallPost({
           authorName={post.authorName}
           content={post.content}
           currentUserId={currentUserId}
+          authorIsBlocked={blockedAuthorIds.includes(post.authorId)}
+          authorIsFriend={friendAuthorIds.includes(post.authorId)}
           onEdited={onPostEdited}
           onDeleted={onPostDeleted}
           onShare={onShare}
+          onBlockChange={onAuthorBlockChange}
+          onUnfriend={onAuthorUnfriend}
         />
       </div>
 
       {post.content.trim() && (
-        <p
-          className="whitespace-pre-wrap break-words px-4 pb-4 text-[13px] leading-[1.7] text-violet-50/80 sm:px-5 sm:text-sm"
-          data-testid={`text-post-content-${post.id}`}
-        >
-          {post.content}
-        </p>
+        <WallPostCaption postId={post.id} content={post.content} />
       )}
 
       {hasMedia && (
@@ -299,7 +484,7 @@ function WallPost({
           {video ? (
             isWaitingForBunny ? (
               <div
-                className="relative flex aspect-[9/16] max-h-[85dvh] w-full items-center justify-center overflow-hidden bg-black"
+                className="relative flex aspect-[9/16] max-h-[85dvh] w-full items-center justify-center overflow-hidden"
                 data-testid={`status-wall-video-processing-${post.id}`}
               >
                 {bunnyStatus.phase === "checking" || bunnyStatus.phase === "processing" ? (
@@ -336,7 +521,7 @@ function WallPost({
                 }}
                 aria-label={`Open ${post.authorName}'s video in reels`}
                 data-testid={`button-open-wall-reel-${post.id}`}
-                className="relative block aspect-[9/16] max-h-[85dvh] w-full overflow-hidden bg-black text-left"
+                className="relative block aspect-[9/16] max-h-[85dvh] w-full overflow-hidden text-left"
               >
                 {videoUrl && (
                   <AutoPlayMutedVideo
@@ -346,7 +531,7 @@ function WallPost({
                     shimmer={false}
                     passThroughClicks
                     ariaLabel={`Video shared by ${post.authorName}`}
-                    className="h-full w-full bg-black object-contain"
+                    className="h-full w-full object-contain"
                     preload="metadata"
                     autoplayWithSound
                     playbackEnabled={playbackEnabled}
@@ -388,7 +573,7 @@ function WallPost({
           {countLabel(post.likesCount, "reaction")}
           {post.likedByCurrentUser && (
             <span className="ml-1" aria-label="Your reaction">
-              {post.reactionType === "love" ? "❤️" : post.reactionType === "haha" ? "😂" : post.reactionType === "fire" ? "🔥" : post.reactionType === "wow" ? "😮" : "👍"}
+              {reactionEmojiFor(post.reactionType)}
             </span>
           )}
         </span>
@@ -406,54 +591,75 @@ function WallPost({
       </div>
 
       <div className="profile-nav-post-actions grid grid-cols-4 gap-1 px-2 py-2 sm:px-3">
-        <div className="relative flex min-w-0 items-stretch">
+        <div
+          className="relative flex min-w-0 items-stretch"
+          data-reaction-surface="friend-wall-post"
+        >
           <button
             type="button"
-            onClick={() =>
+            onPointerDown={startLongPress}
+            onPointerUp={clearLongPress}
+            onPointerLeave={clearLongPress}
+            onPointerCancel={clearLongPress}
+            onContextMenu={(event) => {
+              event.preventDefault();
+              setReactionPickerOpen(true);
+            }}
+            onClick={() => {
+              clearLongPress();
+              if (longPressFired.current) {
+                longPressFired.current = false;
+                return;
+              }
+              if (reactionPickerOpen) {
+                setReactionPickerOpen(false);
+                return;
+              }
               onLike(
                 post.id,
                 post.likedByCurrentUser ? post.reactionType || "like" : "like",
-              )
-            }
+              );
+            }}
             disabled={likeBusy}
-            aria-label={`${post.likedByCurrentUser ? "Remove your reaction from" : "Like"} ${post.authorName}'s post`}
+            aria-label={`${post.likedByCurrentUser ? "Remove your reaction from" : "Like"} ${post.authorName}'s post. Long press for more reactions.`}
             aria-pressed={post.likedByCurrentUser}
             aria-busy={likeBusy}
+            aria-expanded={reactionPickerOpen}
             data-testid={`button-like-post-${post.id}`}
-            className={`flex min-h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-l-xl px-1 text-[11px] font-bold transition-colors hover:bg-white/[0.07] active:scale-[0.98] ${
+            className={`flex min-h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl px-1 text-[11px] font-bold transition-colors hover:bg-white/[0.07] active:scale-[0.98] ${
               post.likedByCurrentUser ? "text-pink-300" : "text-violet-100/65"
             }`}
           >
             <span aria-hidden="true">
               {post.likedByCurrentUser
-                ? post.reactionType === "love" ? "❤️" : post.reactionType === "haha" ? "😂" : post.reactionType === "fire" ? "🔥" : post.reactionType === "wow" ? "😮" : "👍"
+                ? reactionEmojiFor(post.reactionType)
                 : <Heart size={15} strokeWidth={2.2} />}
             </span>
             {post.likedByCurrentUser ? "Reacted" : "Like"}
-          </button>
-          <button
-            type="button"
-            onClick={() => setReactionPickerOpen((open) => !open)}
-            data-reaction-surface="friend-wall-post"
-            aria-label="Choose a post reaction"
-            aria-expanded={reactionPickerOpen}
-            className="flex min-h-10 w-7 shrink-0 items-center justify-center rounded-r-xl text-violet-100/55 transition-colors hover:bg-white/[0.07]"
-          >
-            <ChevronDown size={13} />
           </button>
           {reactionPickerOpen && (
             <div
               className="absolute bottom-full left-0 z-50 mb-2"
               data-reaction-surface="friend-wall-post"
             >
-              <ReactionBar
-                onReact={(emoji) => {
-                  const reactionType = REACTION_TYPE_BY_EMOJI[emoji];
-                  if (reactionType) onLike(post.id, reactionType);
-                  setReactionPickerOpen(false);
-                }}
-                onClose={() => setReactionPickerOpen(false)}
-              />
+              <div className="flex items-center gap-0.5 rounded-full border border-white/15 bg-[#140a1f]/95 px-2 py-1.5 shadow-2xl backdrop-blur-xl">
+                {WALL_REACTIONS.map((reaction) => (
+                  <button
+                    key={reaction.type}
+                    type="button"
+                    onClick={() => {
+                      longPressFired.current = false;
+                      onLike(post.id, reaction.type);
+                      setReactionPickerOpen(false);
+                    }}
+                    title={reaction.label}
+                    aria-label={reaction.label}
+                    className="px-1 text-[22px] leading-none transition-transform hover:-translate-y-1 hover:scale-125 active:scale-95"
+                  >
+                    {reaction.emoji}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
         </div>
@@ -491,6 +697,8 @@ export default function FriendWallPresentation({
   error,
   likeBusyPostId,
   currentUserId,
+  blockedAuthorIds = [],
+  friendAuthorIds = [],
   onOpenComposer,
   isOwnProfile = false,
   onCreateHook,
@@ -498,6 +706,9 @@ export default function FriendWallPresentation({
   onShare,
   onPostEdited,
   onPostDeleted,
+  onDeletePost,
+  onAuthorBlockChange,
+  onAuthorUnfriend,
   onOpenPostDetail,
   onVideoReady,
   onRetry,
@@ -644,20 +855,29 @@ export default function FriendWallPresentation({
       ) : (
         <div className="space-y-3.5 sm:space-y-4" data-testid="list-friend-wall-posts">
           {posts.map((post) => (
-            <WallPost
+            <SwipeableWallPost
               key={post.id}
-              post={post}
-              likeBusy={likeBusyPostId === post.id}
-              currentUserId={currentUserId}
-              onLike={onLike}
-              onShare={onShare}
-              onPostEdited={onPostEdited}
-              onPostDeleted={onPostDeleted}
-              onOpenPostDetail={onOpenPostDetail}
-              onOpenReel={setReelsPostId}
-              playbackEnabled={reelsPostId === null}
-              onVideoReady={onVideoReady}
-            />
+              canDelete={Boolean(currentUserId) && post.authorId === currentUserId}
+              onDelete={() => onDeletePost(post.id)}
+            >
+              <WallPost
+                post={post}
+                likeBusy={likeBusyPostId === post.id}
+                currentUserId={currentUserId}
+                blockedAuthorIds={blockedAuthorIds}
+                friendAuthorIds={friendAuthorIds}
+                onLike={onLike}
+                onShare={onShare}
+                onPostEdited={onPostEdited}
+                onPostDeleted={onPostDeleted}
+                onOpenPostDetail={onOpenPostDetail}
+                onOpenReel={setReelsPostId}
+                playbackEnabled={reelsPostId === null}
+                onVideoReady={onVideoReady}
+                onAuthorBlockChange={onAuthorBlockChange}
+                onAuthorUnfriend={onAuthorUnfriend}
+              />
+            </SwipeableWallPost>
           ))}
         </div>
       )}

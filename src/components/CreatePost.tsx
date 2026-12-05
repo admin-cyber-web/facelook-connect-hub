@@ -1107,7 +1107,13 @@ const CreatePost = ({
                 <span className="absolute -left-16 top-28 h-28 w-28 rounded-full bg-[#FFE8EC]/35 blur-[54px]" />
               </div>
 
-              <header className="relative z-10 flex h-[4.25rem] flex-none items-center justify-between border-b border-slate-200/80 bg-white/90 px-4 backdrop-blur-md sm:px-6">
+              <header
+                className="relative z-10 flex flex-none items-center justify-between border-b border-slate-200/80 bg-white/90 px-4 backdrop-blur-md sm:px-6"
+                style={{
+                  minHeight: "calc(4.25rem + env(safe-area-inset-top, 0px))",
+                  paddingTop: "env(safe-area-inset-top, 0px)",
+                }}
+              >
                 <button
                   type="button"
                   onClick={onClose}

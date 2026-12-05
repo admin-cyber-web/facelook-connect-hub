@@ -186,7 +186,7 @@ export default function AutoPlayMutedVideo({
       {(showUnmuteOverlay || (autoplayWithSound && isInViewport && profileAudio?.needsGesture)) && (
         <button
           type="button"
-          className="absolute bottom-3 right-3 z-20 flex cursor-pointer items-center gap-2 rounded-full border border-white/25 bg-black/65 px-3 py-2 text-xs font-bold text-white shadow-lg backdrop-blur transition hover:bg-black/80"
+          className="absolute bottom-3 right-3 z-20 flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-white/25 bg-black/55 text-sm text-white shadow-lg backdrop-blur transition hover:bg-black/75"
           onClick={(event) => {
             event.stopPropagation();
             const video = ref.current;
@@ -207,9 +207,9 @@ export default function AutoPlayMutedVideo({
             }
           }}
           aria-label="Tap to enable video sound"
+          title="Enable sound"
         >
           <span aria-hidden="true">🔊</span>
-          Tap to unmute
         </button>
       )}
       <video

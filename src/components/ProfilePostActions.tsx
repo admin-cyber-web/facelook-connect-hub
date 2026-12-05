@@ -6,7 +6,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { createPortal } from "react-dom";
-import { Flag, MoreVertical, Share2, Trash2 } from "lucide-react";
+import { Ban, Flag, MoreVertical, Share2, Trash2, UserMinus } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabaseClient";
 import PostActionMenuPortal, {
@@ -19,9 +19,13 @@ type Props = {
   authorName: string;
   content: string;
   currentUserId: string;
+  authorIsBlocked?: boolean;
+  authorIsFriend?: boolean;
   onEdited: (postId: string, content: string) => void;
   onDeleted: (postId: string) => void;
   onShare: (postId: string) => void | Promise<void>;
+  onBlockChange?: (authorId: string, blocked: boolean) => void;
+  onUnfriend?: (authorId: string) => void;
 };
 
 const REPORT_REASONS = [
@@ -38,9 +42,13 @@ export default function ProfilePostActions({
   authorName,
   content,
   currentUserId,
+  authorIsBlocked = false,
+  authorIsFriend = false,
   onEdited,
   onDeleted,
   onShare,
+  onBlockChange,
+  onUnfriend,
 }: Props) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [position, setPosition] = useState<PostActionMenuPosition>({
@@ -96,7 +104,11 @@ export default function ProfilePostActions({
           window.innerWidth - rect.right,
         ),
       );
-      const estimatedMenuHeight = isOwner ? 180 : 150;
+      const estimatedMenuHeight = isOwner
+        ? 180
+        : authorIsFriend
+          ? 300
+          : 250;
       const top =
         rect.bottom + estimatedMenuHeight + 8 <= window.innerHeight
           ? rect.bottom + 8
@@ -205,6 +217,76 @@ export default function ProfilePostActions({
     }
   };
 
+  const toggleBlock = async () => {
+    if (!currentUserId || isOwner || busy || !authorId) return;
+    if (
+      !authorIsBlocked &&
+      !window.confirm(
+        `Block ${authorName}? You will no longer see each other's content.`,
+      )
+    ) {
+      return;
+    }
+    setBusy(true);
+    try {
+      if (authorIsBlocked) {
+        const { error } = await supabase
+          .from("user_blocks")
+          .delete()
+          .eq("blocker_id", currentUserId)
+          .eq("blocked_id", authorId);
+        if (error) throw error;
+        toast.success(`${authorName} unblocked.`);
+      } else {
+        const { error } = await supabase
+          .from("user_blocks")
+          .insert({ blocker_id: currentUserId, blocked_id: authorId });
+        if (
+          error &&
+          error.code !== "23505" &&
+          !/duplicate/i.test(error.message || "")
+        ) {
+          throw error;
+        }
+        toast.success(`${authorName} blocked.`);
+      }
+      setMenuOpen(false);
+      onBlockChange?.(authorId, !authorIsBlocked);
+    } catch (error) {
+      console.error("[ProfilePostActions] block toggle failed:", error);
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "This action could not be completed.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const unfriendAuthor = async () => {
+    if (!currentUserId || isOwner || busy || !authorId) return;
+    if (!window.confirm(`Unfriend ${authorName}?`)) return;
+    setBusy(true);
+    try {
+      const { error } = await supabase
+        .from("friendships")
+        .delete()
+        .or(
+          `and(sender_id.eq.${currentUserId},receiver_id.eq.${authorId}),and(sender_id.eq.${authorId},receiver_id.eq.${currentUserId})`,
+        );
+      if (error) throw error;
+      setMenuOpen(false);
+      onUnfriend?.(authorId);
+      toast.success(`Unfriended ${authorName}.`);
+    } catch (error) {
+      console.error("[ProfilePostActions] unfriend failed:", error);
+      toast.error("Could not unfriend this user. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <>
       <div
@@ -255,6 +337,7 @@ export default function ProfilePostActions({
             </button>
           </>
         ) : (
+          <>
           <button
             type="button"
             role="menuitem"
@@ -268,6 +351,28 @@ export default function ProfilePostActions({
           >
             <Flag size={15} aria-hidden="true" /> Report
           </button>
+          <button
+            type="button"
+            role="menuitem"
+            disabled={busy}
+            onClick={() => void toggleBlock()}
+            className="pointer-events-auto flex w-full items-center gap-3 border-b border-white/10 px-4 py-3.5 text-left text-sm font-semibold text-white/80 hover:bg-white/10 cursor-pointer disabled:opacity-50"
+          >
+            <Ban size={15} aria-hidden="true" />
+            {authorIsBlocked ? "Unblock" : "Block"}
+          </button>
+          {authorIsFriend && (
+            <button
+              type="button"
+              role="menuitem"
+              disabled={busy}
+              onClick={() => void unfriendAuthor()}
+              className="pointer-events-auto flex w-full items-center gap-3 border-b border-white/10 px-4 py-3.5 text-left text-sm font-semibold text-white/80 hover:bg-white/10 cursor-pointer disabled:opacity-50"
+            >
+              <UserMinus size={15} aria-hidden="true" /> Unfriend
+            </button>
+          )}
+          </>
         )}
         <button
           type="button"

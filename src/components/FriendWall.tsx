@@ -38,6 +38,15 @@ type ProfileRow = {
   username?: string | null;
 };
 
+type UserBlockRow = {
+  blocked_id: string;
+};
+
+type FriendshipPairRow = {
+  sender_id: string;
+  receiver_id: string;
+};
+
 type CommentRow = {
   id: string;
   user_id: string;
@@ -83,6 +92,8 @@ export default function FriendWall({
     Record<string, Record<string, string[]>>
   >({});
   const [likeBusyPostId, setLikeBusyPostId] = useState<string | null>(null);
+  const [blockedAuthorIds, setBlockedAuthorIds] = useState<string[]>([]);
+  const [friendAuthorIds, setFriendAuthorIds] = useState<string[]>([]);
   const pendingLikes = useRef(new Set<string>());
   const loadSequence = useRef(0);
   const commentLoadSequence = useRef(0);
@@ -249,6 +260,42 @@ export default function FriendWall({
       active = false;
     };
   }, [profileId, currentUserId, canPost, refreshVersion]);
+
+  // Post action state (block / unfriend) for every author on this wall.
+  useEffect(() => {
+    if (!currentUserId) return;
+    let active = true;
+    const loadRelations = async () => {
+      const [blocksRes, friendsRes] = await Promise.all([
+        supabase
+          .from("user_blocks")
+          .select("blocked_id")
+          .eq("blocker_id", currentUserId),
+        supabase
+          .from("friendships")
+          .select("sender_id,receiver_id")
+          .eq("status", "accepted")
+          .or(`sender_id.eq.${currentUserId},receiver_id.eq.${currentUserId}`),
+      ]);
+      if (!active) return;
+      if (!blocksRes.error) {
+        setBlockedAuthorIds(
+          ((blocksRes.data ?? []) as UserBlockRow[]).map((row) => row.blocked_id),
+        );
+      }
+      if (!friendsRes.error) {
+        setFriendAuthorIds(
+          ((friendsRes.data ?? []) as FriendshipPairRow[]).map((row) =>
+            row.sender_id === currentUserId ? row.receiver_id : row.sender_id,
+          ),
+        );
+      }
+    };
+    void loadRelations();
+    return () => {
+      active = false;
+    };
+  }, [currentUserId]);
 
   useEffect(() => {
     const onPostCreated = (event: Event) => {
@@ -713,6 +760,43 @@ export default function FriendWall({
     }
   };
 
+  const handleDeletePost = async (postId: string) => {
+    const post = posts.find((item) => item.id === postId);
+    if (!post || !currentUserId || post.authorId !== currentUserId) return;
+    if (!window.confirm("Delete this post?")) return;
+    const { error: deleteError } = await supabase
+      .from("posts")
+      .delete()
+      .eq("id", postId)
+      .eq("author_id", currentUserId);
+    if (deleteError) {
+      console.error("[FriendWall] post delete failed:", deleteError);
+      toast.error("Post could not be deleted. Please try again.");
+      return;
+    }
+    setPosts((previous) => previous.filter((item) => item.id !== postId));
+    if (postDetailId === postId) closePostDetail();
+    onPostDeletedInProfile?.(postId);
+    toast.success("Post deleted.");
+  };
+
+  const handleAuthorBlockChange = (authorId: string, blocked: boolean) => {
+    setBlockedAuthorIds((previous) =>
+      blocked
+        ? [...new Set([...previous, authorId])]
+        : previous.filter((id) => id !== authorId),
+    );
+    if (blocked) {
+      setPosts((previous) =>
+        previous.filter((item) => item.authorId !== authorId),
+      );
+    }
+  };
+
+  const handleAuthorUnfriend = (authorId: string) => {
+    setFriendAuthorIds((previous) => previous.filter((id) => id !== authorId));
+  };
+
   const selectedPost =
     posts.find((post) => post.id === postDetailId) ?? null;
 
@@ -727,6 +811,11 @@ export default function FriendWall({
         error={error}
         likeBusyPostId={likeBusyPostId}
         currentUserId={currentUserId}
+        blockedAuthorIds={blockedAuthorIds}
+        friendAuthorIds={friendAuthorIds}
+        onDeletePost={(postId) => void handleDeletePost(postId)}
+        onAuthorBlockChange={handleAuthorBlockChange}
+        onAuthorUnfriend={handleAuthorUnfriend}
         onOpenComposer={() => setComposerOpen(true)}
         onCreateHook={onCreateHook}
         onLike={(postId, reactionType) => void handleLike(postId, reactionType)}

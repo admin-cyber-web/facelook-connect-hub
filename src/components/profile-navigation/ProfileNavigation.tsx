@@ -10,10 +10,7 @@ import {
 import { isHlsUrl } from "@/hooks/useHlsVideo";
 import BunnyCreatorProcessingOverlay from "@/components/BunnyCreatorProcessingOverlay";
 import BunnyVideoStatusOverlay from "@/components/BunnyVideoStatusOverlay";
-import {
-  ProfileTimelineAudioProvider,
-  ProfileTimelineSoundControl,
-} from "./ProfileTimelineAudio";
+import { ProfileTimelineAudioProvider } from "./ProfileTimelineAudio";
 import {
   ArrowLeft,
   ArrowRight,
@@ -901,7 +898,6 @@ export function FullProfilePage({
             <RestrictedProfile profile={profile} />
           ) : (
             <>
-              <ProfileTimelineSoundControl />
               <div className="profile-nav-layout">
                 <div className="profile-nav-wall" data-testid="region-profile-timeline">
                   {friendWall}
