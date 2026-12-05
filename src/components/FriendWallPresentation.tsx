@@ -234,10 +234,13 @@ function WallPostCaption({
 
 function SwipeableWallPost({
   canDelete,
+  bleed = false,
   onDelete,
   children,
 }: {
   canDelete: boolean;
+  /** Full-bleed video cards must not be clipped by the swipe container. */
+  bleed?: boolean;
   onDelete: () => void;
   children: ReactNode;
 }) {
@@ -301,7 +304,7 @@ function SwipeableWallPost({
 
   return (
     <div
-      className="relative overflow-hidden rounded-[1.4rem]"
+      className={bleed ? "relative" : "relative overflow-hidden rounded-[1.4rem]"}
       style={{ touchAction: "pan-y" }}
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
@@ -483,9 +486,11 @@ function WallPost({
 
       {hasMedia && (
         <div
-          className={`profile-nav-post-media ${
+          className={`profile-nav-post-media relative ${
             video
-              ? "-mx-4 w-[calc(100%+2rem)] sm:-mx-5 sm:w-[calc(100%+2.5rem)]"
+              ? // Mobile: break out of every ancestor gutter so the video is
+                // flush with both screen edges. Tablet/desktop keeps the card.
+                "left-1/2 w-screen -translate-x-1/2 sm:left-auto sm:-mx-5 sm:w-[calc(100%+2.5rem)] sm:translate-x-0"
               : "px-3 pb-3 sm:px-4"
           }`}
         >
@@ -529,7 +534,7 @@ function WallPost({
                 }}
                 aria-label={`Open ${post.authorName}'s video in reels`}
                 data-testid={`button-open-wall-reel-${post.id}`}
-                className="relative block aspect-[9/16] max-h-[85dvh] w-full overflow-hidden text-left"
+                className="relative block aspect-[9/16] max-h-[85dvh] w-full overflow-hidden bg-black text-left"
               >
                 {videoUrl && (
                   <AutoPlayMutedVideo
@@ -866,6 +871,7 @@ export default function FriendWallPresentation({
             <SwipeableWallPost
               key={post.id}
               canDelete={Boolean(currentUserId) && post.authorId === currentUserId}
+              bleed={isVideoPost(post)}
               onDelete={() => onDeletePost(post.id)}
             >
               <WallPost

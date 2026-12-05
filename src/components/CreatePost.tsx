@@ -1108,36 +1108,47 @@ const CreatePost = ({
               </div>
 
               <header
-                className="relative z-10 flex flex-none items-center justify-between border-b border-slate-200/80 bg-white/90 px-4 backdrop-blur-md sm:px-6"
+                className="relative z-10 flex flex-none items-center gap-1 border-b border-slate-200/80 bg-white/90 pl-1 pr-2 backdrop-blur-md sm:gap-2 sm:px-4"
                 style={{
-                  minHeight: "calc(4.25rem + env(safe-area-inset-top, 0px))",
-                  paddingTop: "env(safe-area-inset-top, 0px)",
+                  // Android WebViews can report 0 for the safe-area inset while
+                  // still drawing under the status bar, so keep a real minimum
+                  // top padding instead of trusting the inset alone.
+                  paddingTop:
+                    "max(1.75rem, calc(env(safe-area-inset-top, 0px) + 0.25rem))",
+                  paddingBottom: "0.375rem",
                 }}
               >
                 <button
                   type="button"
                   onClick={onClose}
                   aria-label="Back"
-                  className="flex h-11 w-11 items-center justify-center rounded-full text-[#172554] transition hover:bg-[#FFF0F2] active:scale-90 touch-manipulation"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#172554] transition hover:bg-[#FFF0F2] active:scale-90 touch-manipulation"
                 >
                   <ArrowLeft size={22} strokeWidth={2.25} />
                 </button>
-                <h1 className="pointer-events-none absolute left-1/2 -translate-x-1/2 whitespace-nowrap text-[22px] font-black tracking-[-0.03em] text-[#172554]">
+                <h1
+                  className="min-w-0 flex-1 truncate px-1 text-center text-[15px] font-black leading-tight tracking-[-0.02em] text-[#172554] sm:text-[20px]"
+                  title={
+                    wallOwnerName
+                      ? `Post on ${wallOwnerName}'s Timeline`
+                      : "Create a Post"
+                  }
+                >
                   {wallOwnerName ? `Post on ${wallOwnerName}'s Timeline` : "Create a Post"}
                 </h1>
-                {Boolean(content || files.length) ? (
-                  <button
-                    type="button"
-                    onClick={handleSaveDraft}
-                    aria-label="Save draft"
-                    data-testid="button-save-draft"
-                    className="flex h-10 w-10 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 active:scale-95"
-                  >
-                    <BookmarkPlus size={19} />
-                  </button>
-                ) : (
-                  <span className="mr-1 h-3 w-3" aria-hidden="true" />
-                )}
+                <div className="flex h-11 w-10 shrink-0 items-center justify-center">
+                  {Boolean(content || files.length) ? (
+                    <button
+                      type="button"
+                      onClick={handleSaveDraft}
+                      aria-label="Save draft"
+                      data-testid="button-save-draft"
+                      className="flex h-10 w-10 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 active:scale-95"
+                    >
+                      <BookmarkPlus size={19} />
+                    </button>
+                  ) : null}
+                </div>
               </header>
 
               <div className="relative z-10 flex min-h-0 flex-1 flex-col">

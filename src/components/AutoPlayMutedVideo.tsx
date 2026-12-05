@@ -65,6 +65,9 @@ export default function AutoPlayMutedVideo({
   const profileAudioRef = useRef(profileAudio);
   profileAudioRef.current = profileAudio;
   const [hasError, setHasError] = useState(false);
+  // The poster is only a placeholder: as soon as real frames exist it is
+  // dropped so a stale thumbnail can never sit on top of a playing video.
+  const [showPoster, setShowPoster] = useState(true);
   const [isMuted, setIsMuted] = useState(true);
   const [showUnmuteOverlay, setShowUnmuteOverlay] = useState(false);
   const [isInViewport, setIsInViewport] = useState(false);
@@ -169,7 +172,17 @@ export default function AutoPlayMutedVideo({
 
   const handleLoadedData = useCallback(() => {
     setHasError(false);
+    setShowPoster(false);
   }, []);
+
+  const handlePlaying = useCallback(() => {
+    setHasError(false);
+    setShowPoster(false);
+  }, []);
+
+  useEffect(() => {
+    setShowPoster(true);
+  }, [src]);
 
   return (
     <div
@@ -214,7 +227,7 @@ export default function AutoPlayMutedVideo({
       )}
       <video
         ref={ref}
-        poster={poster}
+        poster={showPoster ? poster : undefined}
         aria-label={ariaLabel}
         controls={controls}
         muted={
@@ -235,6 +248,7 @@ export default function AutoPlayMutedVideo({
         }}
         onError={handleError}
         onLoadedData={handleLoadedData}
+        onPlaying={handlePlaying}
         style={{
           width: "100%",
           height: "100%",

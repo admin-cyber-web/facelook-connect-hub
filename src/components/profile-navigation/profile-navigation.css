@@ -849,6 +849,9 @@
   padding: 0 0 max(36px, env(safe-area-inset-bottom));
   color: var(--pn-copy);
   background: #FAFAED;
+  /* Full-bleed timeline videos use 100vw, so never let them add a
+     horizontal scrollbar to the profile page. */
+  overflow-x: clip;
 }
 
 .profile-nav-page .profile-nav-shell {

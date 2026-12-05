@@ -59,6 +59,16 @@ export function ProfileTimelineAudioProvider({
         return;
       }
 
+      // Only one timeline video may have audio at a time. Otherwise an
+      // off-screen card keeps playing its soundtrack while the card in view
+      // is still showing its poster.
+      for (const [other, otherVisible] of visibleVideos.current) {
+        if (other === video || !otherVisible) continue;
+        visibleVideos.current.set(other, false);
+        other.pause();
+        other.muted = true;
+      }
+
       video.muted = !soundEnabledRef.current;
       playVideoWithMutedFallback(video, () => {
         if (!visibleVideos.current.get(video) || !soundEnabledRef.current) return false;
