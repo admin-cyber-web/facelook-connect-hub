@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from "react";
+import { createPortal } from "react-dom";
 import {
   Image as ImageIcon,
   X,
@@ -44,6 +45,11 @@ import {
   VIBE_PROFILES,
   type VibeOverride,
 } from "@/lib/vibeMatcher";
+import FameMediaEditor, {
+  editorFontStyle,
+  type MediaEditorOverlay,
+  type MediaEditorResult,
+} from "./FameMediaEditor";
 
 interface CreatePostProps {
   isOpen: boolean;
@@ -57,6 +63,13 @@ interface CreatePostProps {
     artist?: string | null;
     audio_url?: string | null;
   } | null;
+  /**
+   * The media already went through the Crop/Edit/Filters/Text editor, so a
+   * video stays on this caption screen instead of being routed to Reel Studio.
+   */
+  editorApproved?: boolean;
+  /** Non-destructive editor edits for a video that could not be re-encoded. */
+  initialVideoEdit?: MediaEditorOverlay | null;
   onReelSelected?: (file: File) => void;
   wallOwnerId?: string;
   wallOwnerName?: string;
@@ -107,6 +120,8 @@ const CreatePost = ({
   userProfile,
   initialFile,
   initialMusic,
+  editorApproved,
+  initialVideoEdit,
   onReelSelected,
   wallOwnerId,
   wallOwnerName,
@@ -147,6 +162,12 @@ const CreatePost = ({
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const addMoreInputRef = useRef<HTMLInputElement>(null);
   const audioFileInputRef = useRef<HTMLInputElement>(null);
+  // Media picks open the fullscreen editor before anything touches the post.
+  const [editorFile, setEditorFile] = useState<File | null>(null);
+  const editorQueueRef = useRef<File[]>([]);
+  // Videos cannot be re-encoded in a WebView, so the editor returns a look that
+  // the preview and the post metadata render on top of the original bytes.
+  const [videoEdit, setVideoEdit] = useState<MediaEditorOverlay | null>(null);
   const [candidates, setCandidates] = useState<MentionCandidate[]>([]);
   const [visibility, setVisibility] = useState<"public" | "friends_only">("public");
   const [mood, setMood] = useState("");
@@ -377,12 +398,13 @@ const CreatePost = ({
       try {
         const prepared = await prepareMediaFile(initialFile);
         if (cancelled) return;
-        if (getMediaKind(prepared) === "video" && onReelSelected) {
+        if (getMediaKind(prepared) === "video" && onReelSelected && !editorApproved) {
           clearMediaBlock();
           onReelSelected(prepared);
           onClose();
           return;
         }
+        setVideoEdit(getMediaKind(prepared) === "video" ? initialVideoEdit ?? null : null);
         replaceMediaSelection([prepared]);
         clearMediaBlock();
       } catch (err: any) {
@@ -397,7 +419,7 @@ const CreatePost = ({
     return () => {
       cancelled = true;
     };
-  }, [initialFile]);
+  }, [initialFile, editorApproved, initialVideoEdit]);
 
   // Music picked in the media editor arrives with the edited photo so the
   // caption screen shows it attached before publishing.
@@ -429,6 +451,9 @@ const CreatePost = ({
       setMusicFile(null);
       setMusicPickerOpen(false);
       setLocalMediaError(null);
+      setVideoEdit(null);
+      setEditorFile(null);
+      editorQueueRef.current = [];
       setPollEnabled(false);
       setPollQuestion("");
       setPollOptions(["", ""]);
@@ -494,37 +519,30 @@ const CreatePost = ({
         }
       }
 
-      const videoEntry = preparedEntries.find((entry) => entry.kind === "video");
-      if (videoEntry) {
-        clearMediaBlock();
-        if (onReelSelected) {
-          onReelSelected(videoEntry.file);
-          onClose();
-        } else {
-          replaceMediaSelection([videoEntry.file]);
+      // Nothing is attached yet: the fullscreen editor opens first, and only
+      // its "Done" hands the edited file (or video) to the post.
+      const firstMedia = preparedEntries.find(
+        (entry) => entry.kind === "image" || entry.kind === "video",
+      );
+      if (firstMedia) {
+        editorQueueRef.current = preparedEntries
+          .filter((entry) => entry !== firstMedia && entry.kind === "image")
+          .map((entry) => entry.file)
+          .slice(0, 4);
+        setEditorFile(firstMedia.file);
+        if (problems.length) {
+          const message = Array.from(new Set(problems)).join(" ");
+          reportMediaError(message);
+          toast.error(`Media not attached: ${message}`);
         }
         return;
       }
 
-      const preparedImages = preparedEntries
-        .filter((entry) => entry.kind === "image")
-        .map((entry) => entry.file);
-      preparedEntries
-        .filter((entry) => entry.kind !== "image")
-        .forEach((entry) =>
-          problems.push(
-            `${describeMediaFile(entry.file)} is an audio file, not a photo. Choose it from the song picker instead.`,
-          ),
-        );
-
-      if (preparedImages.length) {
-        const nextFiles = [...files, ...preparedImages].slice(0, 5);
-        if (files.length + preparedImages.length > 5) {
-          toast.info("You can add up to 5 images per post.");
-        }
-        replaceMediaSelection(nextFiles);
-        clearMediaBlock();
-      }
+      preparedEntries.forEach((entry) =>
+        problems.push(
+          `${describeMediaFile(entry.file)} is an audio file, not a photo. Choose it from the song picker instead.`,
+        ),
+      );
 
       if (problems.length) {
         const message = Array.from(new Set(problems)).join(" ");
@@ -537,6 +555,39 @@ const CreatePost = ({
       reportMediaError(message);
       toast.error(`Media not attached: ${message}`);
     }
+  };
+
+  /**
+   * The editor's "Done": the edited file becomes the post media, photos picked
+   * together with it are appended, and the chosen track is pre-attached so the
+   * dairy-notebook caption screen previews everything before publishing.
+   */
+  const handleEditorDone = (result: MediaEditorResult) => {
+    const queued = editorQueueRef.current;
+    editorQueueRef.current = [];
+    setEditorFile(null);
+
+    if (result.kind === "video") {
+      setVideoEdit(result.overlay);
+      replaceMediaSelection([result.file]);
+    } else {
+      setVideoEdit(null);
+      if (files.length + 1 + queued.length > 5) {
+        toast.info("You can add up to 5 images per post.");
+      }
+      replaceMediaSelection([...files, result.file, ...queued].slice(0, 5));
+    }
+
+    if (result.music?.audio_url) {
+      setSelectedMusicTrack({
+        id: result.music.id || `editor-${result.music.title}`,
+        title: result.music.title,
+        artist: result.music.artist || "Editor pick",
+        audio_url: result.music.audio_url,
+      });
+      setMusicFile(null);
+    }
+    clearMediaBlock();
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -894,6 +945,15 @@ const CreatePost = ({
           location: location.trim() || null,
           smart_asset_source: smartAssetSource,
           smart_asset_key: smartAssetKey,
+          ...(videoEdit
+            ? {
+                media_edit: {
+                  ...videoEdit,
+                  audio_url: selectedMusicTrack?.audio_url ?? null,
+                  audio_title: selectedMusicTrack?.title ?? null,
+                },
+              }
+            : {}),
           ...(imageUrls.length ? { image_urls: imageUrls } : {}),
           ...(publishScene
             ? {
@@ -1502,13 +1562,64 @@ const CreatePost = ({
                               className={`relative overflow-hidden rounded-xl bg-lime-100 ${previews.length === 1 ? "aspect-[16/10]" : "aspect-square"}`}
                             >
                               {getMediaKind(files[index]) === "video" ? (
-                                <video src={previewUrl} className="h-full w-full object-contain" controls preload="none" />
+                                <div className="relative h-full w-full">
+                                  <video
+                                    src={previewUrl}
+                                    className="h-full w-full object-contain"
+                                    controls
+                                    preload="none"
+                                    style={
+                                      index === 0 && videoEdit?.filterCss
+                                        ? { filter: videoEdit.filterCss }
+                                        : undefined
+                                    }
+                                  />
+                                  {index === 0 && videoEdit ? (
+                                    <div className="pointer-events-none absolute inset-0 overflow-hidden">
+                                      {videoEdit.text && (
+                                        <span
+                                          className="absolute whitespace-pre-wrap"
+                                          style={{
+                                            left: `${videoEdit.text.x * 100}%`,
+                                            top: `${videoEdit.text.y * 100}%`,
+                                            transform: "translate(-50%, -50%)",
+                                            color: videoEdit.text.color,
+                                            ...editorFontStyle(videoEdit.text.font),
+                                            fontSize: Math.max(11, videoEdit.text.size * 0.5),
+                                            maxWidth: "88%",
+                                            textAlign: "center",
+                                            lineHeight: 1.14,
+                                            textShadow: "0 2px 8px rgba(0,0,0,0.55)",
+                                          }}
+                                        >
+                                          {videoEdit.text.value}
+                                        </span>
+                                      )}
+                                      {videoEdit.stickers.map((sticker) => (
+                                        <span
+                                          key={sticker.id}
+                                          className="absolute"
+                                          style={{
+                                            left: `${sticker.x * 100}%`,
+                                            top: `${sticker.y * 100}%`,
+                                            transform: "translate(-50%, -50%)",
+                                            fontSize: Math.max(12, sticker.size * 0.9),
+                                            lineHeight: 1,
+                                          }}
+                                        >
+                                          {sticker.emoji}
+                                        </span>
+                                      ))}
+                                    </div>
+                                  ) : null}
+                                </div>
                               ) : (
                                 <img src={previewUrl} className="h-full w-full object-cover" alt={`Selected image ${index + 1}`} decoding="async" />
                               )}
                               <button
                                 type="button"
                                 onClick={() => {
+                                  if (getMediaKind(files[index]) === "video") setVideoEdit(null);
                                   const nextFiles = files.filter((_, fileIndex) => fileIndex !== index);
                                   const removedPreview = previews[index];
                                   if (removedPreview) URL.revokeObjectURL(removedPreview);
@@ -1812,6 +1923,18 @@ const CreatePost = ({
               </div>
             </motion.div>
           </div>
+          {createPortal(
+            <FameMediaEditor
+              isOpen={Boolean(editorFile)}
+              file={editorFile}
+              onClose={() => {
+                editorQueueRef.current = [];
+                setEditorFile(null);
+              }}
+              onDone={handleEditorDone}
+            />,
+            document.body,
+          )}
           {loading && (videoUploadProgress !== null ||
             bunnyUploadStatus.phase === "checking" ||
             bunnyUploadStatus.phase === "processing") && (

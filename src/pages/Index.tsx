@@ -65,7 +65,6 @@ import {
 import { supabase } from "@/lib/supabaseClient";
 import { openFilePicker } from "@/lib/nativeFilePicker";
 import {
-  detectMediaKind,
   mediaAttachmentError,
   prepareMediaFile,
 } from "@/lib/mediaFile";
@@ -80,7 +79,10 @@ import Header from "@/components/Header";
 import GolSlider from "@/components/GolSlider";
 import PullToRefresh from "@/components/PullToRefresh";
 import ShareVibeComposer from "@/components/ShareVibeComposer";
-import FameMediaEditor, { type EditorMusicSelection } from "@/components/FameMediaEditor";
+import FameMediaEditor, {
+  type EditorMusicSelection,
+  type MediaEditorOverlay,
+} from "@/components/FameMediaEditor";
 import { isAdminEmail } from "@/lib/adminConfig";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { lazyWithRetry } from "@/lib/lazyWithRetry";
@@ -2469,6 +2471,10 @@ const Index = ({ session, initialAdminOpen, isGuest = false }: { session: Sessio
   // only reaches the caption screen after the editor's "Done".
   const [pendingEditorFile, setPendingEditorFile] = useState<File | null>(null);
   const [pendingEditorMusic, setPendingEditorMusic] = useState<EditorMusicSelection | null>(null);
+  // Edits kept for a video (a WebView cannot re-encode it) and the flag that
+  // tells the caption screen the media already passed through the editor.
+  const [pendingEditorVideoEdit, setPendingEditorVideoEdit] = useState<MediaEditorOverlay | null>(null);
+  const [pendingEditorApproved, setPendingEditorApproved] = useState(false);
   // Reason a video/photo pick failed, kept until media attaches again so the
   // composer can refuse to publish a caption-only post in its place.
   const [pendingMediaError, setPendingMediaError] = useState<string | null>(null);
@@ -4521,18 +4527,12 @@ const PersonalizationView = React.memo(({
                   onMediaSelect={(file) => {
                     void (async () => {
                       try {
-                        // Android can return a shared/picked video without a MIME
-                        // type; resolve it so the video opens in Flicks Studio
-                        // instead of falling through to a caption-only post.
-                        const kind = await detectMediaKind(file);
+                        // Photos and videos alike go through
+                        // Crop / Edit / Filters / Text / Stickers / Music before
+                        // the dairy-notebook caption screen opens. Nothing is
+                        // attached to the post until the editor's "Done".
                         const prepared = await prepareMediaFile(file);
                         setPendingMediaError(null);
-                        if (kind === "video") {
-                          openReelStudio(prepared);
-                          return;
-                        }
-                        // Photos go through Crop / Edit / Filters / Text / Music
-                        // before the dairy-notebook caption screen opens.
                         setPendingEditorFile(prepared);
                       } catch (err: any) {
                         console.error("[Index] Selected media could not be attached:", err);
@@ -5595,9 +5595,11 @@ if (f === "Chat19") { setShowChat19(true); return; }
         isOpen={Boolean(pendingEditorFile)}
         file={pendingEditorFile}
         onClose={() => setPendingEditorFile(null)}
-        onDone={({ file: editedFile, music }) => {
+        onDone={({ file: editedFile, kind, music, overlay }) => {
           setPendingEditorFile(null);
           setPendingEditorMusic(music);
+          setPendingEditorVideoEdit(kind === "video" ? overlay : null);
+          setPendingEditorApproved(kind === "video");
           setPendingFile(editedFile);
           setPendingMediaError(null);
           setIsPostOpen(true);
@@ -5611,16 +5613,22 @@ if (f === "Chat19") { setShowChat19(true); return; }
           setIsPostOpen(false);
           setPendingFile(null);
           setPendingEditorMusic(null);
+          setPendingEditorVideoEdit(null);
+          setPendingEditorApproved(false);
         }}
         userProfile={profile}
         initialFile={pendingFile}
         initialMusic={pendingEditorMusic}
+        editorApproved={pendingEditorApproved}
+        initialVideoEdit={pendingEditorVideoEdit}
         mediaError={pendingMediaError}
         onMediaErrorChange={setPendingMediaError}
         onReelSelected={(file) => {
           setIsPostOpen(false);
           setPendingFile(null);
           setPendingEditorMusic(null);
+          setPendingEditorVideoEdit(null);
+          setPendingEditorApproved(false);
           openReelStudio(file);
         }}
       />
